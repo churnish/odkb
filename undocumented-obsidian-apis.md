@@ -2,7 +2,7 @@
 title: Undocumented Obsidian APIs
 description: Useful undocumented properties and methods discovered through runtime inspection.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 # Undocumented Obsidian APIs
 
@@ -113,7 +113,7 @@ app.dragManager.onDragStart(e, dragData);
 
 **Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
 
-DragManager registers its own `dragstart` listener on `window` in the bubble phase, not capture. On every `dragstart` that reaches it, the listener adds a once-only `dragend` listener on the drag source (`event.targetNode`) that calls `onDragEnd()` — this is what wires a normal drag's cleanup. On mobile, `onDragStart()` additionally adds a `window`-level `touchend` listener that also calls `onDragEnd()` once all touches lift, covering touch-driven drags that never fire a `dragend`.
+DragManager registers its own `dragstart` listener on `window` in the bubble phase, not capture. On every `dragstart` that reaches it, the listener adds a once-only `dragend` listener on the drag source (`event.targetNode`) that calls `onDragEnd()` — this is what wires a normal drag's cleanup. On mobile, `onDragStart()` additionally adds a `window`-level `touchend` listener that also calls `onDragEnd()` once all touches lift, as a fallback for a touch drag whose `dragend` does not arrive. On WebKit that fallback rarely decides anything: in Mobile Safari (iOS 27.2, Simulator) `dragend` fired after a drop and after a lift-then-release, and on iPadOS no `touchend` reached the page for a drag gesture. Not checked in Obsidian's own WKWebView.
 
 A plugin `dragstart` handler that calls `event.stopPropagation()` before its own `onDragStart()` call — to keep an inner element's drag from also being handled by an ancestor's listener, for instance — hides that drag from DragManager's bubble-phase `window` listener too, since `stopPropagation()` stops the event before it reaches `window`. DragManager never gets the chance to register its `dragend` cleanup, so the handler must register the same once-only `dragend` → `onDragEnd()` listener on the drag source itself. Skipping this leaves the ghost element and `is-grabbing` on `document.body` after the drop.
 
