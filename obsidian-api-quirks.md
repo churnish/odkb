@@ -1,8 +1,8 @@
 ---
 title: Obsidian API quirks
-description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Reading view's stale hidden editor, background tabs and focus, Bases config quirks, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
+description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Reading view's stale hidden editor, background tabs and focus, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
 author: 🤖 Generated with Claude Code
-updated: 2026-10-16
+updated: 2026-12-01
 ---
 # Obsidian API quirks
 
@@ -211,6 +211,16 @@ No `Bases*Option` type — nor the shared `BasesOption` base interface, nor `Bas
 - **Re-run trigger**: after every control's own `set(key, value)` call, Obsidian calls `updateHiddenOptions()`, which re-invokes `shouldHide()` for every control across all groups in the panel — not just the control that changed.
 - **Group auto-hide**: for a `"group"`-type control that isn't itself hidden by its own `shouldHide()`, `updateHiddenOptions()` also hides the group when every one of its items is hidden — the group stays visible only while at least one item inside it is.
 - **Groups cannot nest**: `BasesAllOptions` is `BasesOptions | BasesOptionGroup<BasesOptions>` — a group's `items` are typed as `BasesOptions[]`, the leaf-option union, never `BasesAllOptions[]`. A group cannot contain another group.
+
+## Bases can build a view it never loads
+
+**Observed**: 2026-12-01, Obsidian 1.15.1 (installer 1.15.0), read from `app.js`
+
+`QueryController.update()` (app.js 1.15.1 L118484) builds a view from its factory and hands it to `addChild()`, which loads a child only while the controller itself is loaded (L46235).
+
+- **Built after its leaf closed**: a `.base` file view sets its query once its file read resolves (`loadFileInternal()` L130764, then `setViewData()` L144464, `setQuery()`, `update()`), and an embedded base once its own read resolves (`loadFile()` L118760). Neither checks after the `await` that it is still loaded. When the leaf or embed unloads during the read — a popout closed while its base is opening, say — the unloaded controller still runs `update()` and constructs a view that is never loaded.
+- **`unload()` skips a never-loaded component**: `Component.unload()` returns at once unless `_loaded` is set (L46226), so neither the registered cleanups nor `onunload()` run when the controller later drops the view through `removeChild()` or `clear()`.
+- **Subscribe in `onload()`, never the constructor**: anything a Bases view's constructor registers outlives a view built this way, and its handlers keep running against a dead view, whose closed popout's document no longer behaves like a live one (see "A closed popout's `document.fonts.ready` is `undefined`" in `electron-popout-quirks.md`). What `onload()` registers exists only for a loaded view, so it goes when the view unloads.
 
 ## A plugin reload leaves its open Bases views running
 

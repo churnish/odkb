@@ -1,8 +1,8 @@
 ---
 title: Electron popout window quirks
-description: Platform-specific quirks when running plugin code in Electron popout (BrowserWindow) windows — observers, animation frames, hit-testing, element creation, image downloads and cleared image sources.
+description: Platform-specific quirks when running plugin code in Electron popout (BrowserWindow) windows — observers, animation frames, hit-testing, element creation, image downloads, cleared image sources and a closed popout's `fonts.ready`.
 author: 🤖 Generated with Claude Code
-updated: 2026-11-23
+updated: 2026-12-01
 ---
 # Electron popout window quirks
 
@@ -199,6 +199,15 @@ if (win) cleanupObserver(win);
 
 - **An `Image` never settles**: when a popout closes while an `Image` built on its window is still downloading, Chromium aborts the download, and the `Image` fires neither `load` nor `error` (none within 9s). It then reads `complete` true with `naturalWidth` 0. Code that awaits `load`/`error` hangs — bound the wait with a timeout, or abort it together with the view.
 - **Its `requestAnimationFrame` never fires**: a closed popout's `requestAnimationFrame` still returns an id and does not throw, but the callback never runs. Schedule teardown work that must complete on the main window.
+
+## A closed popout's `document.fonts.ready` is `undefined`
+
+**Observed**: 2026-12-01, Electron 43.8.4 (Chromium 150)
+
+Once a popout's window closes, its document keeps the same `FontFaceSet` object, and `fonts.status` still reads `loaded`, but `fonts.ready` reads `undefined`, so `doc.fonts.ready.then(...)` throws a `TypeError`. A reference to the `FontFaceSet` taken while the window was open reads `undefined` too.
+
+- **Guard the right link**: `doc.fonts?.ready.then(...)` does not help, since `fonts` is still there. Guard `ready` itself, or check that the document still has a `defaultView` (see "`defaultView` is null after window close" above).
+- **A `status` check first skipped it**: the closed document's `status` read `loaded`, so code that reads `ready` only while `status === 'loading'` never reached it. A popout closed while a font was still loading was not measured.
 
 ## Style Settings classes in popout windows
 
