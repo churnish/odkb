@@ -1,8 +1,8 @@
 ---
 title: iOS WebKit quirks
-description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), compositor layer shifts, touch hit-testing, long-press image drag, and click synthesis — plus hover media queries on iPad and the native requestUrl transport.
+description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), a -webkit-line-clamp stray ellipsis beside a float, compositor layer shifts, touch hit-testing, long-press image drag, and click synthesis — plus hover media queries on iPad and the native requestUrl transport.
 author: 🤖 Generated with Claude Code
-updated: 2026-10-15
+updated: 2026-11-30
 ---
 # iOS WebKit quirks
 
@@ -29,6 +29,28 @@ Toggling `content-visibility: hidden` via IntersectionObserver causes an infinit
 ## CSS scroll-state() container queries
 
 `CSS.supports('container-type', 'scroll-state')` returns `false` on iOS WebKit (tested 2026-02-11, Obsidian early access via TestFlight). The `@container scroll-state(stuck: top)` rule is silently ignored — progressive enhancement, no errors.
+
+## `-webkit-line-clamp` keeps a stray ellipsis beside a float
+
+**Observed**: 2026-11-30, macOS system WebKit 22625.2.8.11.9 (Safari 27.2), in an offscreen WKWebView. iOS and iPadOS run the same engine but were not measured.
+
+**Setup**: a legacy clamp container (`display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: N`) whose block child holds text with a float at its start, and the float holds a line of its own — an inline glyph, a text run, an inline-block, or a flex container whose `::before` draws a label.
+
+**Symptom**: text that exactly fills N lines still ends in `…`. Chromium shows none. At `N = 1` the float's own line can also become the clamped one: a second `…` inside the float, or the text block cut short (measured 17.25px tall for 19.5px).
+
+**Root cause**: the legacy clamp (`RenderDeprecatedFlexibleBox::applyLineClamp`) paints the `…` on line N provisionally, then looks up the block holding the last formatted line (`blockContainerForLastFormattedLine`) and lays it out again with a limit one past its line count, to take the `…` back off text that fits. The lookup walks render children from the last, recursing into each `RenderBlock` child before testing that child's own lines, so it descends into the float, or any nested block with lines, and returns that block instead of the text's. The take-back runs on the wrong block and the provisional `…` stays.
+
+**Fix**: leave the lookup nothing to take inside the float.
+
+- **A glyph**: make the svg or img inside the float `display: block`, so the float holds no line.
+- **Text in the float**: make the float `display: table`. Its children are table sections, which are not block containers, so the walk stops at the table. Inert in Chromium.
+- **A one-line clamp of its own** on the text inside the table (`display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden`), so its line stays out of the outer clamp's budget.
+- **A width cap needs wrappable text**: a table never shrinks below its content's minimum width, so a `max-inline-size` on the table holds only when the text inside can wrap (`white-space: normal; word-break: break-all`). The inner clamp then draws the `…` at the cap, in place of `nowrap` and `text-overflow`.
+- **Centering without flex**: a flex container that centered a pseudo-element label becomes the table, so center with `padding-block-start: calc((1lh - <label height>) / 2)` instead of `align-items`. A border on the label adds to its height and needs a matching negative `margin-block-start`.
+
+**Not fixed**: at `N = 1`, WebKit drops the genuine `…` on some over-long texts beside a float (13 of 42 measured), with or without the fix. Chromium keeps it.
+
+**WebKit `main`**: the lookup (`LegacyLineClampUpdater`) reads an inline container's own line boxes first and no longer descends into its floats. No Safari release carrying it has been tested.
 
 ## Opacity on `<a>` inside absolute-positioned elements
 

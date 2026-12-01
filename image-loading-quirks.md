@@ -1,12 +1,12 @@
 ---
 title: Image loading quirks
-description: What an img reports and paints while its picture is still downloading, and when changing, removing or sharing its source aborts, joins or restarts the download — measured in Chromium (Electron) and WebKit (Safari).
+description: What an img reports and paints while its picture is still downloading, when its first decode holds a frame or paints blank, and when changing, removing or sharing its source aborts, joins or restarts the download — measured in Chromium (Electron, Android WebView) and WebKit (Safari).
 author: 🤖 Generated with Claude Code
-updated: 2026-09-27
+updated: 2026-12-01
 ---
 # Image loading quirks
 
-How `img` elements report and paint a picture that is still downloading, and what happens to a download when an element's source changes, is removed or is shared with another element. Chromium facts were measured in Obsidian's Electron and WebKit facts in macOS Safari; none has been re-measured in an iOS or iPadOS WKWebView. For how downloads behave across Obsidian's windows, see `electron-popout-quirks.md`.
+How `img` elements report and paint a picture that is still downloading, and what happens to a download when an element's source changes, is removed or is shared with another element. Chromium facts were measured in Obsidian's Electron, and where marked in its Android app, and WebKit facts in macOS Safari; none has been re-measured in an iOS or iPadOS WKWebView. For how downloads behave across Obsidian's windows, see `electron-popout-quirks.md`.
 
 **Test setup behind these measurements**: a local server streams a large baseline (non-progressive) JPEG in small chunks, with an optional stall, and logs how each response ended — completed, or aborted after how many bytes. A log that records only request starts cannot show an abort. Every trial uses a fresh URL (a unique query string): within one document, an in-flight or memory-cached request for the same URL is shared, so a repeated trial reads the earlier download.
 
@@ -43,6 +43,29 @@ img.src = nextUrl; // paints nextUrl's rows as they arrive
 ```
 
 Probe precondition: record whether the element held a picture before the new `src`. A streaming measurement on a fresh or emptied element says nothing about one that was already showing a picture. Safari's screenshots of an emptied element can lag the download, showing fewer rows than have arrived.
+
+## `decoding="async"` and a picture's first paint
+
+**Observed**: 2026-12-01, desktop Obsidian 1.15.1 (Electron 43.8.4, Chrome 150) and a Pixel 8a (Obsidian 1.15.1)
+
+A picture that has downloaded but never painted is decoded at its first paint. With no author preference that decode is synchronous and holds the frame. With an explicit `decoding="async"`, Chromium may checker-image the picture instead: paint the frame without it, and draw it once decoded.
+
+| Case | No `decoding` attribute | `decoding="async"` |
+|---|---|---|
+| In-place `src` swap onto a never-painted picture | The previous picture stays until the new one is decoded | The element paints blank — its box's background — for the decode: ≈80–170ms for 4000–6000px pictures on desktop |
+| A newly shown element (a CSS slide's incoming frame), Android | The decode holds the frame: 340–355ms for a 5800×3800 picture on a Pixel 8a, so the slide never plays and the picture changes in one jump | The slide runs in 17ms frames, and the picture shows from its second recorded frame |
+| A newly shown element, desktop | The decode holds the frame | The element paints empty until the decode lands |
+
+- **Only `async` images are checkered**: Blink's own protection against a blank swap — decoding a changed image synchronously — applies only with no author preference, so an explicit `async` opts out of it.
+- **The hint is kept per picture and only tightens**: once any element without `async` draws a picture, that picture is not checkered again, whatever a later element asks.
+- **First paint only**: only a picture's first paint is checkered.
+- **Size floor**: a picture under 1MB on desktop, or 512KB on Android, is never checkered.
+- **Decode cache cap**: a picture past the cap decodes synchronously regardless — 256MiB on desktop with at least 4GB of RAM (128MiB below that, 32MiB on a low-end device), and 128MiB in Android WebView, about 33.5MP.
+- **Android checkering needs GPU raster**: a WebView rastering in software decodes synchronously regardless.
+- **WebKit ignores the attribute for an element that has painted before** (source read).
+- **Not honored for every element on Android**: on a Pixel 8a, an `async` cover (a 380px box with `object-fit: cover`) onto a never-painted 5800×3800 picture still held the frame: the trace shows the decode as a tile raster dependency (`GpuImageDecodeTaskImpl` with a `source_prepare_tiles_id`, `decodeToYUV` at full size, 303ms) and the main thread waiting on the commit (`LayerTreeHost::WaitForCommitCompletion`, 330ms), while a thumbnail under the same attribute was checkered. Why the cover is not is not settled.
+- **Hide, `decode()`, then show works where `async` does not**: an element with `visibility: hidden` has nothing to rasterize, so it slides in empty with no hold; `img.decode()` on the element itself unpacks the picture off the main thread (260–300ms for 5800×3800, about 340ms for a 2044×3066 JPEG on the Pixel 8a), and the element shown after it settles paints without a hold. `decode()` on an element with no `src` rejects at once with `EncodingError`, and `complete` reads `true` there, so a picture not yet assigned cannot be waited on this way.
+- **So set it per transition**: give `async` only to an element being newly shown, such as a slide's incoming frame, and remove it before an in-place swap on that element.
 
 ## Changing `src` mid-download
 
