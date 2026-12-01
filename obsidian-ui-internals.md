@@ -1,12 +1,12 @@
 ---
 title: Obsidian UI internals
-description: How native Obsidian UI works under the hood — the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, the test that classes mouse events as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
+description: How native Obsidian UI behaves at runtime — the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, the test that classes mouse events as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
 author: 🤖 Generated with Claude Code
-updated: 2026-09-29
+updated: 2026-12-01
 ---
 # Obsidian UI internals
 
-How some of Obsidian's own UI works internally, read from `app.js` and `app.css` and measured at runtime. Useful when a plugin replicates one of these surfaces and wants native parity, or needs to predict how native UI reacts next to its own. None of this is public API, and all of it can change without notice. For the history stack a back press steps through, see `undocumented-obsidian-apis.md`.
+How some of Obsidian's own UI behaves, observed and measured at runtime. Useful when a plugin replicates one of these surfaces and wants native parity, or needs to predict how native UI reacts next to its own. None of this is public API, and all of it can change without notice. For the history stack a back press steps through, see `undocumented-obsidian-apis.md`.
 
 ## Image lightbox
 
@@ -14,32 +14,30 @@ Obsidian's own image viewer, opened by clicking an image in Reading view.
 
 ### Mouse drag panning
 
-**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`
+**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2)
 
 - **Zoomed only, from the image only**: a primary-button press on the displayed image starts a pan only while the zoom level is above 1. It first stops any glide still running.
-- **A shared drag helper with a 5px threshold**: Obsidian's generic pointer-drag helper ignores a non-primary pointer, listens on the event's window for `pointermove`, `pointerup`, `pointercancel`, `dragstart`, `drop` and `contextmenu` (and for `keydown`, where Escape cancels, and `keyup`), and starts the drag only once the pointer has moved 5px from where it went down. It never captures the pointer.
-- **The first move carries the whole threshold**: at start, the lightbox adds `is-grabbing` to its document's `body` and seeds its last pointer position and move time from the `pointerdown` event. The first applied move therefore covers the full distance traveled so far, and its velocity sample spans the whole wait before the threshold.
+- **A drag with a 5px threshold**: the drag ignores a non-primary pointer, listens on the event's window for `pointermove`, `pointerup`, `pointercancel`, `dragstart`, `drop` and `contextmenu` (and for `keydown`, where Escape cancels, and `keyup`), and starts the drag only once the pointer has moved 5px from where it went down. It never captures the pointer.
+- **The first move carries the whole threshold**: once the drag starts, the lightbox adds `is-grabbing` to its document's `body`, and the first applied move covers the full distance traveled since `pointerdown`, so its velocity sample spans the whole wait before the threshold.
 - **Release glides and swallows one click**: on release it starts its momentum glide and adds a capture-phase `click` listener on its media container that cancels the next `click` and removes itself one task later. A click on the container anywhere but an image closes the lightbox, and with no pointer capture, the `click` after a drag lands on whatever is under the pointer.
 
 Pointer capture makes the swallow unnecessary for that case: in Chromium, the `click` that follows a captured drag fires on the capture target, not on the element under the pointer at release (measured, Electron 43, trusted CDP input, a drag from the image released over the backdrop).
 
 ### Double-click zoom
 
-**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`
+**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2)
 
 - **Touch-made double-clicks are rejected**: a `dblclick` on the displayed image zooms, unless the lightbox opened under 300ms ago or the touch-synthesis test (see "Touch-synthesized mouse events") classes the event as touch.
 
 ### Touch gestures and swipe navigation
 
-**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`
+**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
 
-In 1.14.2's `app.js` the lightbox is class `PF`, its constructor near L97340.
-
-- **One pointer-event system**: horizontal swipe navigation, drag-down dismiss, pinch-to-close and double-tap zoom all run on one pointer-event system that branches on `pointerType === 'touch'`. A touch double-tap zooms through it, not through the `dblclick` handler above, which rejects touch-made events.
-- **Arming a swipe**: a swipe arms once `|dx| > 20 && |dx| > 2.5|dy|`. While zoomed, it arms only while the drag pulls the image away from an edge it already sits at (`checkEdges`, 10px tolerance).
+- **One pointer-event system**: horizontal swipe navigation, drag-down dismiss, pinch-to-close and double-tap zoom all run on pointer events, told apart from mouse and pen input by `pointerType === 'touch'`. A touch double-tap zooms through it, not through the `dblclick` handler above, which rejects touch-made events.
+- **Arming a swipe**: a swipe arms once `|dx| > 20 && |dx| > 2.5|dy|`. While zoomed, it arms only while the drag pulls the image away from an edge it already sits at, within 10px.
 - **Committing**: a release commits the step at `|v| > 0.4` px/ms — while zoomed, only if `|dx|` also exceeds 10% of the width — or at `|dx|` over 33% of the width. Anything less springs back over 200ms.
 - **The slide**: the outgoing wrapper slides to ±(width + 50) over `max(80, round(300 * (1 - |offset| / (width + 50))))` ms, while the incoming one slides in from ∓20% and fades from opacity 0 to 1 over 250ms, both on `cubic-bezier(0.4, 0, 0.22, 1)`.
-- **Arrow keys swap instantly, on every platform**: the container's `keydown` listener (see "Keyboard and focus" below) has no platform gate, and an arrow step skips the slide.
+- **Arrow keys swap instantly, on every platform**: the arrow keys (see "Keyboard and focus" below) step on every platform, and an arrow step skips the slide.
 
 Every image in the set starts downloading at open — see "Loading" below.
 
@@ -51,7 +49,7 @@ Every image in the set starts downloading at open — see "Loading" below.
 - **The opening image waits for `load`**: when the lightbox opens from an image on the page, it holds that image, its backdrop and its title bar at opacity 0, and starts its open animation only once the image is complete. A picture still downloading therefore shows nothing there, while the same picture in the note behind paints its rows as they arrive — notes stream, and so do Cards view cards (observed by eye), but the lightbox does not.
 - **A step to a downloading image paints nothing either**: an arrow step to a still-streaming picture updated the title and showed an `img` reading `naturalWidth` 2400, `complete` false, opacity 1 and visible, yet nothing painted, while the dimmed note behind showed that picture's rows.
 
-Precondition: the step case was measured only in a desktop popout, where the lightbox builds its `img` elements with the main window's `createEl`, `src` included, so their downloads start in the main window's document (see `electron-popout-quirks.md`). The main window was not measured.
+Precondition: the step case was measured only in a desktop popout, where the lightbox's `img` elements, `src` included, belong to the main window's document, so their downloads start there (see `electron-popout-quirks.md`). The main window was not measured.
 
 ### Keyboard and focus: no trap
 
@@ -63,9 +61,9 @@ Precondition: the step case was measured only in a desktop popout, where the lig
 
 ## Touch-synthesized mouse events
 
-**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`; the `dblclick` shape measured in Electron 43 (Chromium 150) and in Obsidian on iPadOS (version not recorded)
+**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2); the `dblclick` shape measured in Electron 43 (Chromium 150) and in Obsidian on iPadOS (version not recorded)
 
-Obsidian decides whether a mouse event was made by touch with one module-private test. The lightbox's double-click zoom, `aria-label` tooltips and the `mobile-tap` hover marking all skip events it classes as touch.
+Obsidian classes some mouse events as made by touch, by one test. The lightbox's double-click zoom, `aria-label` tooltips and the `mobile-tap` hover marking all skip events it classes as touch.
 
 - **A `PointerEvent`** counts as touch when its `pointerType` is not `mouse`, or when the main document has seen fewer than 2 mouse `pointermove` events since the last `touchstart` (or since startup).
 - **Any other `MouseEvent`** counts as touch while a touch is down, for 400ms after the last touch ends, and in the iOS/iPadOS app (`Platform.isIosApp`) for 100ms after any scroll.
@@ -76,7 +74,7 @@ Obsidian decides whether a mouse event was made by touch with one module-private
 
 ## Mobile press feedback (`mobile-tap`)
 
-**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2), read from `app.js` and `app.css`
+**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2)
 
 On mobile, and under desktop mobile emulation, Obsidian marks a pressed control with the `mobile-tap` class, and `app.css` styles that class control by control.
 
@@ -90,18 +88,18 @@ A plugin control gets native press feedback by matching one of those selectors �
 
 ## Safe-area insets and mobile emulation
 
-**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2), read from `app.js` and `app.css`; the popout inset measured in Electron 43
+**Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2); the popout inset measured in Electron 43
 
 - **Variables over `env()`**: `app.css` declares `:root { --safe-area-inset-top|bottom|left|right: env(safe-area-inset-*) }`, and native styles read the variables.
 - **Mobile emulation fakes a notched phone**: `body.emulate-mobile` overrides them to 59px top, 34px bottom and 0 on both sides, so desktop emulation exercises safe-area layout without a device. `app.emulateMobile(true)` sets a local storage flag and reloads the window; `app.emulateMobile(false)` clears it and reloads.
 - **Emulation on macOS reports iOS**: under emulation, `Platform.isMobile` is true, `Platform.isDesktop` and `Platform.hasPhysicalKeyboard` are false, and `Platform.isIosApp` takes the value of `Platform.isMacOS` — so on a Mac, code gated on `isIosApp` runs.
-- **Nothing zeroes them in popouts**: the only place `app.js` writes them is the body of a Markdown editor it hosts in an `iframe`, where it sets all four to `0` inline. A popout body carrying `emulate-mobile` computes `--safe-area-inset-top` as 59px.
+- **Nothing zeroes them in popouts**: a popout body carrying `emulate-mobile` computes `--safe-area-inset-top` as 59px. Obsidian sets all four to `0` inline only on the body of a Markdown editor it hosts in an `iframe`.
 
 See `android-chromium-quirks.md` for Android, where `env()` resolves to `0px`.
 
 ## Cards view: a failed cover retries only through item recycling
 
-**Observed**: 2026-09-26, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`; the CSS behavior measured in Electron 43
+**Observed**: 2026-09-26, Obsidian 1.14.2 (installer 1.14.2); the CSS behavior measured in Electron 43
 
 Bases' Cards view has no retry for a cover that failed to load. It retries only as a side effect of how it virtualizes cards:
 

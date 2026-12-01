@@ -2,7 +2,7 @@
 title: Declarative settings API quirks
 description: Runtime behavior of Obsidian 1.13's getSettingDefinitions() API that the official docs don't state. Covers definition caching, when render callbacks re-run, the keys that match rows across renders, refresh semantics, the re-render skip that applies only to focused control rows, which definitions without a control render, where `disabled` applies, row reuse, the row-batching rule that decides every box boundary, where a row's icon renders, search indexing, which rows keyboard navigation stops at and how a text-only row stays out of it, and a name collision that blanks the settings pane.
 author: 🤖 Generated with Claude Code
-updated: 2026-10-18
+updated: 2026-12-01
 ---
 # Declarative settings API quirks
 
@@ -26,9 +26,9 @@ Consequences:
 
 ## Rows are matched across renders by key
 
-**Observed**: 2026-10-15, Obsidian 1.14.4 (read from `app.js`)
+**Observed**: 2026-10-15, Obsidian 1.14.4
 
-When `update()` rebuilds a page, the renderer matches each new definition to an already-rendered row by a key, and a match reuses that row's element (see "The row element is reused across renders" below).
+When `update()` rebuilds a page, Obsidian matches each new definition to an already-rendered row by a key, and a match reuses that row's element (see "The row element is reused across renders" below).
 
 | Definition | Key, first present wins |
 |---|---|
@@ -60,7 +60,7 @@ A useful nuance: controls on a **freshly mounted sub-page** do re-read `getContr
 
 `update()` re-runs `getSettingDefinitions()` and rebuilds rendered rows from the result — but a row is **left untouched** while it holds DOM focus *and* its definition carries a `control`, presumably so a re-render can't clobber a control the user is interacting with.
 
-The skip is conditional, not universal. The predicate is `"control" in def && !!def.control` combined with the focused element sitting inside the row's control container. A **`render` row is therefore never skipped**: it is torn down (its cleanup function runs), rebuilt, and its control container refocused afterwards — so a button inside it survives `update()` with focus intact, and a `render` row may safely rebuild itself from its own click handler.
+The skip is conditional, not universal: it applies only when the definition has a truthy `control` and the focused element sits inside the row's control container. A **`render` row is therefore never skipped**: it is torn down (its cleanup function runs), rebuilt, and its control container refocused afterwards — so a button inside it survives `update()` with focus intact, and a `render` row may safely rebuild itself from its own click handler.
 
 This is invisible until a control definition's `name` or `desc` depends on state, because that is the only part `update()` would have rebuilt:
 
@@ -83,7 +83,7 @@ Reproduction: give a toggle a `desc` built from its own key's value, click it, a
 
 **Observed**: 2026-10-15, Obsidian 1.14.4
 
-The documentation lists "a setting with none of the above" as a valid shape, "useful for headings or static informational rows", and the typings declare a matching `SettingDefinitionEmpty`. Before rendering a group's or list's rows, the renderer keeps only definitions with a truthy `name`, `render`, `control`, or `action`, so such a definition shows or not by its `name` alone:
+The documentation lists "a setting with none of the above" as a valid shape, "useful for headings or static informational rows", and the typings declare a matching `SettingDefinitionEmpty`. A group or list renders only the definitions with a truthy `name`, `render`, `control`, or `action`, so such a definition shows or not by its `name` alone:
 
 - **A named row renders as a static row**: `{ name, desc }` shows its name and description over an empty control area.
 - **A description-only row is silently dropped**: with `name: ''` and only a `desc`, the row is filtered out before rendering, and nothing is logged.
@@ -130,7 +130,7 @@ Reaching for `render` instead — to get an `onChange` — is the wrong trade: i
 
 **Observed**: 2026-10-15, Obsidian 1.14.4
 
-The 1.13.6 changelog adds `SettingDefinitionBase#disabled`. The renderer reads `disabled` from any definition that has the key, falls back to `control.disabled` only when the key is absent, and passes the value, or the predicate's result, to `setting.setDisabled()` after every render and on every `refreshDomState()`.
+The 1.13.6 changelog adds `SettingDefinitionBase#disabled`. Obsidian applies `disabled` on any definition that has the key, falls back to `control.disabled` only when the key is absent, and applies the value, or the predicate's result, as `setting.setDisabled()` would after every render and on every `refreshDomState()`.
 
 - **A `render` row disables like any other**: `disabled: true` adds `is-disabled` to the row and disables the buttons its callback added with `setting.addButton()`, and a predicate re-applies on `refreshDomState()`.
 - **The definition's `disabled` beats the control's**: a control row with `disabled: true` and `control.disabled: false` renders disabled.
@@ -165,12 +165,12 @@ function mountHost(settingEl: HTMLElement): HTMLElement {
 
 ## Keyboard navigation stops only at shown rows
 
-**Observed**: 2026-10-15 to 2026-10-18, Obsidian 1.14.4 — measured, with the navigation read from `app.js`
+**Observed**: 2026-10-15 to 2026-10-18, Obsidian 1.14.4
 
-- **What the arrow keys visit**: the settings keyboard navigation (`getNavigableSettingItems` and `getTabSequence`) visits every `.setting-item:not(.setting-item-heading)`, `.setting-group-search` and heading `.extra-setting-button` for which `isShown()` is true.
+- **What the arrow keys visit**: the settings keyboard navigation visits every `.setting-item:not(.setting-item-heading)`, `.setting-group-search` and heading `.extra-setting-button` for which `isShown()` is true.
 - **A hidden row is skipped**: a row hidden with `display: none` — which Obsidian's own `visible` toggling writes inline — is not visited.
 - **An empty group hides whole**: a group with no visible rows is hidden along with its heading.
-- **Shown but not visited**: give a row of text meant to be read, not stepped to, `display: contents`. `isShown()` is `!!this.offsetParent`, which is false for an element without a box, so the arrow keys skip the row, while its children lay out in its place as block children of `.setting-items` and its text stays real DOM text.
+- **Shown but not visited**: give a row of text meant to be read, not stepped to, `display: contents`. `isShown()` is false for an element without a box, so the arrow keys skip the row, while its children lay out in its place as block children of `.setting-items` and its text stays real DOM text.
   - **`visible` still hides it**: the inline `display: none` that `visible` writes outranks the class.
   - **Its empty parts take no space**: Obsidian hides the empty control, and the icon in a `mod-no-icon` group, and the empty name lays out 0 px tall; setting all three to `display: none` is a guard only.
   - **Keep it first in its box**: the row's own divider `::before` is still generated, positioned against an outer box, and Obsidian suppresses it only on `:first-child`.
@@ -178,9 +178,9 @@ function mountHost(settingEl: HTMLElement): HTMLElement {
 
 ## `renderTab` is a reserved method name
 
-`SettingTab.prototype.renderTab()` is what the core settings modal calls to draw a tab; its base implementation is roughly `this.settingItems.length > 0 ? renderDeclarative(this) : this.display()`.
+`SettingTab.prototype` carries an undocumented `renderTab()` method, present at runtime, through which the settings modal draws a tab, declarative or built in `display()`.
 
-Defining a method called `renderTab` on a `PluginSettingTab` subclass — for example a private helper that renders an internal sub-view — **shadows it by name**, so the framework's version never runs and `display()` is never reached.
+Defining a method called `renderTab` on a `PluginSettingTab` subclass — for example a private helper that renders an internal sub-view — **shadows it by name**, so neither the definitions nor `display()` render.
 
 The symptom is a **completely blank settings pane**, with no console error. Avoid the name entirely.
 
@@ -213,17 +213,17 @@ Two related migration hazards when moving imperative settings UI to the declarat
 
 ### A row's `icon` renders only inside a list
 
-**Observed**: 2026-10-15, Obsidian 1.14.4 (read from `app.js`)
+**Observed**: 2026-10-15, Obsidian 1.14.4
 
-The typings declare no `icon` on a setting definition, yet the renderer reads one in a single place:
+The typings declare no `icon` on a setting definition, yet one takes effect in a single place:
 
-- **List rows only**: for every row of a `type: 'list'`, the renderer sets the row's icon to `def.icon`, which counts only on a row with no `control` and no `render` — an `action` row or a plain named row.
+- **List rows only**: for every row of a `type: 'list'`, Obsidian sets the row's icon to `def.icon`, which counts only on a row with no `control` and no `render` — an `action` row or a plain named row.
 - **Empty slots hide together**: every row of a list gets an icon slot, and a list where no row carries an icon takes `mod-no-icon`, which hides them all.
 - **Ignored everywhere else**: a top-level row, a row in a `type: 'group'`, and a `control` or `render` row in any container never show `def.icon`. Such a row still needs a `render` callback that inserts the icon into `setting.nameEl`.
 
 ### Consecutive plain rows fold into one box
 
-The renderer batches as it walks a page's `items`. Each run of consecutive plain rows is collected into a **synthetic headingless group**, and any explicit `type: 'group'` or `type: 'list'` closes that run and starts a new batch.
+Obsidian batches a page's `items` in order. Each run of consecutive plain rows is collected into a **synthetic headingless group**, and any explicit `type: 'group'` or `type: 'list'` closes that run and starts a new batch.
 
 This one rule decides every box boundary on a settings page:
 
@@ -231,7 +231,7 @@ This one rule decides every box boundary on a settings page:
 - A lone row's box **depends on its neighbours, not on itself**. Wrapping it in an explicit `type: 'group'` with no `heading` is what guarantees it a box of its own, so a later reorder cannot silently merge it into the rows above. The wrapper is load-bearing, not decorative.
 - Rows meant to read as belonging to a master toggle must be placed **before the next group**, not after it. Placement decides box membership; there is no indentation that would override it.
 
-A headingless group is legal and renders correctly. `heading` is optional on `SettingDefinitionGroup`, and the re-render path calls `setHeading("")`, which detaches the element rather than leaving an empty one behind.
+A headingless group is legal and renders correctly. `heading` is optional on `SettingDefinitionGroup`, and a re-render without one leaves no empty heading element behind.
 
 ### Indented sub-settings split the section they sit in
 

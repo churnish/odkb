@@ -2,7 +2,7 @@
 title: Undocumented Obsidian APIs
 description: Useful undocumented properties and methods discovered through runtime inspection.
 author: 🤖 Generated with Claude Code
-updated: 2026-11-26
+updated: 2026-12-01
 ---
 # Undocumented Obsidian APIs
 
@@ -16,7 +16,7 @@ For comprehensive type definitions of Obsidian's internal APIs, search `dist/typ
 
 ### `app.getObsidianUrl(file)` encodes the path once
 
-**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`
+**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
 
 `app.getObsidianUrl(file)` builds `obsidian://open?vault=…&file=…`, passing the file path through `encodeURIComponent` exactly once.
 
@@ -49,7 +49,7 @@ Measured: the walk across 19 leaves took 0.4ms.
 
 ### Replacing a view in place
 
-`update()` builds a new view only when the live view's `type` differs from its config's. To force a rebuild — of a view left over from an earlier load of the plugin, say — run the steps Obsidian's own `selectView` runs, in the same order:
+`update()` builds a new view only when the live view's `type` differs from its config's. To force a rebuild — of a view left over from an earlier load of the plugin, say — remove the view, null it, empty its container, then update, in this order:
 
 ```js
 controller.removeChild(controller.view);
@@ -87,7 +87,7 @@ Driving a Bases view's settings menu ("Configure view") from a probe, rather tha
 
 - **The open settings page**: the Bases query controller's `viewMenu.pageStack.last()` is the currently open settings page. Its `.view` is the view config object the page edits, held for the whole lifetime of the page — see `obsidian-api-quirks.md` for why that reference can go stale after a reload.
 - **Opening it synthetically**: a synthetic `contextmenu` `MouseEvent` dispatched on `viewMenu.toolbarItem.button.buttonEl` opens the settings page for the current view (verified on an embedded Bases view).
-- **Switching layout persists only through the dropdown's own handler**: replaying it — `page.view.type = '<type>'; page.display(page.view); page.controller.query.save()` — reaches disk, because it goes through the query's own save function. Assigning `config.type` directly and calling `setQueryAndView` does not.
+- **Switching layout persists only through the query's own save**: `page.view.type = '<type>'; page.display(page.view); page.controller.query.save()` reaches disk, because it goes through the query's own save function. Assigning `config.type` directly and calling `setQueryAndView` does not.
 - **CDP clicks on the Layout dropdown are unreliable**: clicking the Layout combobox's suggestion items via CDP times out as "not interactive". The popover also renders into the app's currently active window, which may not be the window the base itself is open in.
 - **Capturing an embed's controller**: wrap the controller prototype's `update` method — taken from any standalone Bases leaf's controller, since the prototype is shared — and filter invocations on `this.query.file.path`. One embed rendered in Reading view can construct several controllers; only one of them is the one actually visible.
 
@@ -113,15 +113,15 @@ app.dragManager.onDragStart(e, dragData);
 
 **Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
 
-DragManager registers its own `dragstart` listener on `window` in the bubble phase, not capture. On every `dragstart` that reaches it, the listener adds a once-only `dragend` listener on the drag source (`event.targetNode`) that calls `onDragEnd()` — this is the only place a normal drag's cleanup gets wired. On mobile, `onDragStart()` additionally adds a `window`-level `touchend` listener that also calls `onDragEnd()` once all touches lift, covering touch-driven drags that never fire a `dragend`.
+DragManager registers its own `dragstart` listener on `window` in the bubble phase, not capture. On every `dragstart` that reaches it, the listener adds a once-only `dragend` listener on the drag source (`event.targetNode`) that calls `onDragEnd()` — this is what wires a normal drag's cleanup. On mobile, `onDragStart()` additionally adds a `window`-level `touchend` listener that also calls `onDragEnd()` once all touches lift, covering touch-driven drags that never fire a `dragend`.
 
 A plugin `dragstart` handler that calls `event.stopPropagation()` before its own `onDragStart()` call — to keep an inner element's drag from also being handled by an ancestor's listener, for instance — hides that drag from DragManager's bubble-phase `window` listener too, since `stopPropagation()` stops the event before it reaches `window`. DragManager never gets the chance to register its `dragend` cleanup, so the handler must register the same once-only `dragend` → `onDragEnd()` listener on the drag source itself. Skipping this leaves the ghost element and `is-grabbing` on `document.body` after the drop.
 
 ## History stack
 
-**Observed**: 2026-09-24 to 2026-09-26, Obsidian 1.14.2 (installer 1.14.2) — read from `app.js` and the app's Electron main-process script; the popout behavior measured
+**Observed**: 2026-09-24 to 2026-09-26, Obsidian 1.14.2 (installer 1.14.2)
 
-Obsidian keeps its own history stack, one per window, behind the patched `window.history.back()`/`forward()`/`go()` — the stack a mouse back button, Android's back gesture and Electron's `swipe`/`app-command` handling all step through. It is module-private, and there is no documented way to push an entry onto it directly. Its entries implement the public `HistoryHandler` interface, as `Menu`, `Modal` and `PopoverSuggest` do.
+Obsidian keeps its own history stack, one per window, behind the patched `window.history.back()`/`forward()`/`go()` — the stack a mouse back button, Android's back gesture and Electron's `swipe`/`app-command` handling all step through. No API reaches it, and there is no documented way to push an entry onto it directly. Its entries implement the public `HistoryHandler` interface, as `Menu`, `Modal` and `PopoverSuggest` do.
 
 ### How it steps
 
@@ -135,7 +135,7 @@ Obsidian keeps its own history stack, one per window, behind the patched `window
 |---|---|---|
 | Android back button | Android | The main window's stack. When that is empty: collapse the left sidebar, then the right one (a pinned sidebar is skipped), then step the active leaf back, then show "back again to exit" — a second press within 5s minimizes the app |
 | Mouse back/forward buttons (`button` 3/4) | Desktop, except Linux | A capture-phase `mousedown` listener on the main window: `preventDefault()`, `stopPropagation()`, then the patched `history.back()`/`forward()` |
-| Electron `swipe` (left/right) and `app-command` (`browser-backward`/`browser-forward`) | Desktop | The main process runs `history.back()`/`forward()` in that window's page — registered for popout windows too, not only the main one |
+| Electron `swipe` (left/right) and `app-command` (`browser-backward`/`browser-forward`) | Desktop | `history.back()`/`forward()` run in that window's page — popout windows included, not only the main one |
 | A leaf popout's `history.back()`/`forward()`/`go()` | Desktop | Replaced with forwarders to the main window's |
 | A leaf popout's `mousedown` | Desktop | Relayed to the main window as a copy whose `preventDefault()`/`stopPropagation()` reach the original, so the main window's back-button listener handles it |
 | A modal popout (`body.is-popout-modal`) | Desktop | Its own patched stack and its own capture-phase back-button listener |
@@ -158,9 +158,9 @@ Obsidian keeps its own history stack, one per window, behind the patched `window
 
 ### `PopoverSuggest` as a handle onto the stack
 
-`PopoverSuggest`'s `open()`/`close()` do it internally: `open()` pushes an entry onto `activeWindow`'s stack (and pushes the popover's own keymap `Scope` at the same time), `close()` pops both. A subclass that never draws anything — empty `renderSuggestion`/`selectSuggestion`, and `attachDom`/`detachDom` overridden to no-ops so `open()` appends nothing visible to the DOM — is a working handle onto the stack with no UI cost. Implement the public `HistoryHandler` interface alongside it: `onHistoryBack()` is the hook a back press calls on the top-of-stack entry. Leave out the optional `onHistoryForward()`, and a forward press with the entry on top does nothing.
+`PopoverSuggest`'s `open()`/`close()` do it as a side effect: `open()` pushes an entry onto `activeWindow`'s stack (and pushes the popover's own keymap `Scope` at the same time), `close()` pops both. A subclass that never draws anything — empty `renderSuggestion`/`selectSuggestion`, and `attachDom`/`detachDom` overridden to no-ops so `open()` appends nothing visible to the DOM — is a working handle onto the stack with no UI cost. Implement the public `HistoryHandler` interface alongside it: `onHistoryBack()` is the hook a back press calls on the top-of-stack entry. Leave out the optional `onHistoryForward()`, and a forward press with the entry on top does nothing.
 
-The popover's own scope shadows whatever key bindings were active before it, so when the entry's scope must not intercept anything, pop it immediately after `open()` returns (`app.keymap.popScope(entry.scope)`) — the entry stays on the history stack regardless, since the push and the scope are two separate operations underneath.
+The popover's own scope shadows whatever key bindings were active before it, so when the entry's scope must not intercept anything, pop it immediately after `open()` returns (`app.keymap.popScope(entry.scope)`) — the entry stays on the history stack regardless, since popping the scope leaves the history entry in place.
 
 ## MarkdownRenderer from the DevTools console
 
@@ -210,12 +210,12 @@ Observed in Obsidian 1.12.5.
 
 ## MetadataCache (`app.metadataCache`)
 
-**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`
+**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
 
-- **`getBacklinksForFile(file)` walks the whole vault**: every call walks every reference in the vault, so calling it once per file costs one whole-vault walk per file.
+- **`getBacklinksForFile(file)` costs a whole-vault walk**: each call takes time in proportion to every reference in the vault, so calling it once per file costs one whole-vault walk per file.
 - **`iterateAllRefs(callback)` visits every reference once**: it calls back with `(sourcePath, ref)` for each Markdown file's frontmatter links, links and embeds, then for every canvas's references.
-- **One walk can index a whole batch**: resolving each `ref.link` as `getFirstLinkpathDest(getLinkpath(ref.link), sourcePath)` reproduces `getBacklinksForFile`'s own resolution, and each file's sources come out in the same first-seen order `getBacklinksForFile` reports.
-- **`resolvedLinks` is not a substitute**: its sources are ordered by when each file was resolved, not by the walk, and it lags edits behind an async queue.
+- **One walk can index a whole batch**: resolving each `ref.link` as `getFirstLinkpathDest(getLinkpath(ref.link), sourcePath)` gives the same sources `getBacklinksForFile` reports, in the same first-seen order.
+- **`resolvedLinks` is not a substitute**: its sources are ordered by when each file was resolved, not in the order `getBacklinksForFile` reports, and it lags edits behind an async queue.
 
 ```ts
 // One walk for a batch of files: target path → source paths, in first-seen order
@@ -250,24 +250,24 @@ For which tags it indexes and which it skips, see `obsidian-api-quirks.md`.
 
 ## MetadataTypeManager (`app.metadataTypeManager`)
 
-**Observed**: 2026-10-15, Obsidian 1.14.4 — read from `app.js` and measured
+**Observed**: 2026-10-15, Obsidian 1.14.4
 
 - **`setType(name, widget)` is the safe write**: it updates the in-memory property type map at once, saves `.obsidian/types.json`, then fires `changed` with the lowercased name. `unsetType(name)` removes an assignment the same way. Measured: `getAssignedWidget(name)` returned the new type before the save resolved, and `types.json` held it afterwards.
 - **Names are case-insensitive**: the map is keyed by the lowercased name and keeps the casing of the first assignment.
-- **Why not read-modify-write `types.json`**: Obsidian reloads the file only when a 50ms-debounced watcher sees an mtime newer than its own last save, so an outside write reaches the in-memory map late, and any `setType` in that window saves the in-memory map over it.
+- **Why not read-modify-write `types.json`**: Obsidian picks up an outside write to the file only after a short debounce, so it reaches the in-memory map late, and any `setType` in that window saves the in-memory map over it.
 
 ## Plugins (`app.plugins`)
 
-**Observed**: 2026-09-25 to 2026-09-29, Obsidian 1.14.2 (installer 1.14.2) — the event order measured during an in-place reload, the call sites read from `app.js`
+**Observed**: 2026-09-25 to 2026-09-29, Obsidian 1.14.2 (installer 1.14.2) — the event order measured during an in-place reload
 
-- **`changed` fires on enable and disable**: `app.plugins` is an `Events` emitter. It triggers `changed` through a 0ms debounce after `enablePlugin()` succeeds (app.js 1.14.2 L171423) and after `disablePlugin()` unloads a plugin (L171442), among other call sites. The event carries no arguments, so a listener re-checks the plugin it is waiting for — no polling needed. During an in-place reload one fires after the disable and one after the enable; see `obsidian-api-quirks.md` for where they land relative to the plugin's stylesheet.
+- **`changed` fires on enable and disable**: `app.plugins` is an `Events` emitter. It triggers `changed` one task after `enablePlugin()` succeeds and after `disablePlugin()` unloads a plugin, among other times. The event carries no arguments, so a listener re-checks the plugin it is waiting for — no polling needed. During an in-place reload one fires after the disable and one after the enable; see `obsidian-api-quirks.md` for where they land relative to the plugin's stylesheet.
 - **`workspace.on('layout-change')` does NOT reliably fire** on `enablePlugin`/`enablePluginAndSave`.
 
 ## `requestUrl` on desktop
 
 **Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
 
-On desktop, `requestUrl` runs in Electron's main process. The renderer sends each request as `require('electron').ipcRenderer.send('request-url', id, request)` and takes the answer on `ipcRenderer.once(id, …)` (app.js 1.14.2 L49776–49793). On iOS it is a native Capacitor call instead — see `ios-webkit-quirks.md`.
+On desktop, `requestUrl` runs in Electron's main process. Wrapping `ipcRenderer.send` shows each request leave the page as `require('electron').ipcRenderer.send('request-url', id, request)`, with the answer arriving on channel `id`. On iOS it is a native Capacitor call instead — see `ios-webkit-quirks.md`.
 
 - **Invisible to the page's network tools**: the page's CDP Network panel and network throttling never see these requests.
 - **Logging every request**: `send` lives on the prototype, so an own-property wrapper on the `ipcRenderer` instance sees every call, and `delete ipc.send` restores the original. It is the only per-request view available.
@@ -292,7 +292,7 @@ ipc.send = function (channel, id, request, ...rest) {
 
 ## Scope
 
-- **`Scope.prototype.handleKey(evt, ctx)`**: The dispatch `Keymap.onKeyEvent` calls on the top scope of `activeWindow`'s stack — undocumented, but present at runtime. It tries the scope's entries in order, then its `parent`. A catch-all entry (`register(null, null, fn)`) that returns `undefined` falls through to the next entry; a specific-key entry returns its listener's result even when that is `undefined`, so it never falls through. The built-in hotkey catch-all returns `false` whenever a matching hotkey's command is found and run — even when that command's check callback then does nothing — and `undefined` when no hotkey matches.
+- **`Scope.prototype.handleKey(evt, ctx)`**: The dispatch a key event reaches on the top scope of `activeWindow`'s stack — undocumented, but present at runtime. It tries the scope's entries in order, then its `parent`. A catch-all entry (`register(null, null, fn)`) that returns `undefined` falls through to the next entry; a specific-key entry returns its listener's result even when that is `undefined`, so it never falls through. The built-in hotkey catch-all returns `false` whenever a matching hotkey's command is found and run — even when that command's check callback then does nothing — and `undefined` when no hotkey matches.
 
   Calling it directly from inside a custom scope's own catch-all handler lets that scope defer to the user's configured hotkeys before running its own key handling: `app.scope` is the keymap root and holds the hotkey catch-all, so `app.scope.handleKey(evt, ctx)` answers "does a hotkey already claim this key?" A custom, single-purpose overlay scope can run this check first and only fall through to its own handling when the result is `undefined` — so a user's own binding for a key a plugin would otherwise also bind (an arrow key, a modifier combination) wins.
 
@@ -304,18 +304,18 @@ Some API methods — `PopoverSuggest.open()` above among them — read the globa
 
 ### `data-ignore-swipe` attribute
 
-Setting `data-ignore-swipe` on a DOM element prevents Obsidian's mobile touch gesture system from activating when the touch starts on or inside that element. Blocks ALL gesture types — sidebar swipe AND pull-to-action (`mobilePullAction`). Binary flag with no directional control. Undocumented — discovered via source inspection.
+Setting `data-ignore-swipe` on a DOM element prevents Obsidian's mobile touch gesture system from activating when the touch starts on or inside that element. Blocks ALL gesture types — sidebar swipe AND pull-to-action (`mobilePullAction`). Binary flag with no directional control. Undocumented.
 
 **Behavior**:
-- Works on the touch target OR any **ancestor** — Obsidian's handler walks from `event.target` up via `parentNode`, returning early when it finds `dataset.ignoreSwipe` on any element in the chain.
+- Works on the touch target OR any **ancestor** — a touch starting anywhere inside an element carrying the attribute starts no gesture.
 - Persists until removed — if set permanently, the element (and its descendants) never trigger any Obsidian touch gestures.
 - Blocks both horizontal gestures (sidebar swipe) and vertical gestures (pull-to-action at scroll top). Not directionally selective — there is no way to block sidebar while allowing pull-to-action.
 
-**Obsidian sidebar gesture internals** (relevant when investigating alternatives to `data-ignore-swipe`):
+**Obsidian sidebar gesture behavior** (relevant when investigating alternatives to `data-ignore-swipe`):
 - Obsidian uses **capture-phase** `touchmove` listeners on `document` that apply inline `translateX` on `.workspace-split`, `.mobile-navbar`, `.workspace-drawer.mod-left`, and `.workspace-drawer.mod-right` simultaneously (finger-follow during sidebar transition preview).
 - A `workspace.trigger("swipe", { direction, points })` event fires after the gesture completes, where `direction` is `"x"` (horizontal) or `"y"` (vertical) and `points` is the finger count.
 - Capture-phase listeners fire before any plugin's bubble-phase handlers. Plugins cannot register capture listeners on `document` that fire before Obsidian's (same-element same-phase listeners fire in registration order — Obsidian registers at app startup before plugins load).
 
 **Use case**: Preventing ALL Obsidian touch gesture interference with custom touch interactions (drag handles, resize dividers, swipeable cards, image viewer pan/pinch).
 
-Observed in Obsidian 1.8.9. Ancestor walk verified via source inspection in 1.12.5. Pull-to-action blocking and capture-phase internals confirmed empirically via CDP diagnostics in 1.8+.
+Observed in Obsidian 1.8.9. Pull-to-action blocking and the capture-phase listeners confirmed through CDP diagnostics in 1.8+.

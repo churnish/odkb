@@ -2,7 +2,7 @@
 title: iOS WebKit quirks
 description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), a -webkit-line-clamp stray ellipsis beside a float, compositor layer shifts, touch hit-testing, long-press image drag, and click synthesis — plus hover media queries on iPad and the native requestUrl transport.
 author: 🤖 Generated with Claude Code
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 # iOS WebKit quirks
 
@@ -166,12 +166,12 @@ See `obsidian-ui-internals.md` for how Obsidian's own press feedback treats a tr
 
 ## `requestUrl` is a native call on iOS, not WKWebView networking
 
-**Observed**: 2026-09-25, iOS, version not recorded; the `app.js` names are from Obsidian 1.14.2
+**Observed**: 2026-09-25, iOS, version not recorded; Obsidian 1.14.2
 
-On iOS, Obsidian's `requestUrl` is the Capacitor `App.requestUrl` native call (`Sw = registerPlugin('App')` in `app.js`), not a WKWebView fetch.
+On iOS, Obsidian's `requestUrl` is a native call through Capacitor's `App` plugin, not a WKWebView fetch.
 
 - **Outside the page's cache and tools**: it neither shares the page's HTTP cache nor appears in the Web Inspector network panel.
-- **Several full-size copies per response**: the body crosses the native bridge as base64 text, which `app.js`'s `wb` turns back into bytes through `atob`, a char-by-char `Uint8Array` fill and its `ArrayBuffer`. An image therefore passes through several full-size copies in the JS heap before the caller can even build a `Blob` from it.
+- **Several full-size copies per response**: the body crosses the native bridge as base64 text and is decoded back into bytes in the page, so an image passes through several full-size copies in the JS heap before the caller can even build a `Blob` from it.
 - **Failure messages**: `Request failed. The request timed out.` after about 60s, and `Request failed. The network connection was lost.`
 - **No patching from the console**: a Capacitor plugin object is a Proxy whose get trap returns a fresh wrapper on every read, so its methods cannot be monkey-patched from the console. Timing iOS requests needs instrumentation built into the plugin itself.
 

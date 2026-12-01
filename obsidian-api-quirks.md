@@ -23,7 +23,7 @@ When a user creates a new Bases view and quickly switches its type (e.g., from t
 
 ## A vault write reloads the open view
 
-**Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop); the dirty flag and the merge conditions read from `app.js`
+**Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop)
 
 After `vault.process()` or `vault.modify()` writes a note that a view shows, Obsidian reloads the view from the file:
 
@@ -32,7 +32,7 @@ After `vault.process()` or `vault.modify()` writes a note that a view shows, Obs
 - **Hidden tabs reload too**: a tab that is not the selected one in its group reloads the same way.
 - **A clean view is overwritten**: a view that is not dirty takes the file's text as it stands. `requestSave()` marks a view dirty, and its save clears the flag as it starts.
 - **A dirty view is merged**: when a dirty view's text differs from both its last saved text and the new file text, Obsidian three-way merges the three and shows "“<name>” has been modified externally, merging changes automatically." Both changes are kept, and saved about 2s later.
-- **An empty last save skips the merge**: `TextFileView.loadFileInternal` merges only when the last saved or loaded text is non-empty, so the view of a note that was empty — a note just created — takes the file's text even while dirty. Measured: text written into a new note's editor before the reload was lost.
+- **An empty last save skips the merge**: Obsidian merges only when the last saved or loaded text is non-empty, so the view of a note that was empty — a note just created — takes the file's text even while dirty. Measured: text written into a new note's editor before the reload was lost.
 - **No change, no reload**: a write that leaves the text unchanged fires no `modify` event and no reload. Two back-to-back writes each reload, in order, with the file text current at the time.
 
 ### Waiting for the reload
@@ -48,15 +48,15 @@ After `vault.process()` or `vault.modify()` writes a note that a view shows, Obs
 
 ## Reading view's hidden editor goes stale
 
-**Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop) — measured, with the call sites read from `app.js`
+**Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop)
 
 A Markdown view in Reading view keeps its editor rendered but hidden behind the preview, and Obsidian stops updating it:
 
-- **Only the current mode is updated**: in Reading view, `saveFrontmatter` and `onExternalDataChange` call `setViewData(text, false)`, which updates only the current mode. `view.editor.getValue()` can then hold text older than the file — a property added through the Properties panel stays out of it.
-- **The view's own text is current**: `view.getViewData()` (it returns `this.currentMode.get()`), `view.data` and the file all hold the new text.
+- **Only the current mode is updated**: in Reading view, a Properties panel edit and an outside write to the file update only the current mode. `view.editor.getValue()` can then hold text older than the file — a property added through the Properties panel stays out of it.
+- **The view's own text is current**: `view.getViewData()`, `view.data` and the file all hold the new text.
 - **A write into the hidden editor is lost**: it fires `editor-change`, with `info` the view, but never reaches the file.
-- **Switching back discards it**: on a switch back to editing, `setMode` reloads the editor from `view.data`.
-- **How a note lands in Reading view**: Obsidian's own note creators open a new note with `state: { mode: 'source' }`, so it opens for editing in Source view or Live Preview. A plain `leaf.openFile(file)` follows "Default view for new tabs" instead.
+- **Switching back discards it**: on a switch back to editing, the editor reloads from `view.data`.
+- **How a note lands in Reading view**: a note Obsidian's own commands create opens for editing, in Source view or Live Preview, whatever "Default view for new tabs" says. A plain `leaf.openFile(file)` follows "Default view for new tabs" instead; `state: { mode: 'source' }` opens it for editing.
 
 ### Implication
 
@@ -65,11 +65,11 @@ A Markdown view in Reading view keeps its editor rendered but hidden behind the 
 
 ## Opening a note in a background tab
 
-**Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop) — measured, with `openFile`'s activation and `createLeafInTabGroup` read from `app.js`
+**Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop)
 
-- **`active: false` cannot keep a new tab in the background**: `leaf.openFile(file, { active: false })` still left the leaf active, with keyboard focus inside it. `WorkspaceLeaf.openFile` passes `active` on as `state.active ?? (this === workspace.activeLeaf)`, so `false` only skips activating the leaf again — and the leaf may already be active from its creation (next bullets).
+- **`active: false` cannot keep a new tab in the background**: `leaf.openFile(file, { active: false })` still left the leaf active, with keyboard focus inside it. `false` only keeps `openFile` from activating the leaf, and the leaf may already be active from its creation (next bullets).
 - **`createLeafInParent` activates the new leaf**: measured with "Always focus new tabs" off, `workspace.createLeafInParent(tabGroup, index)` made the new leaf the active one and selected its tab before any `openFile`.
-- **"Always focus new tabs" decides it for `getLeaf('tab')`**: `createLeafInTabGroup`, which `getLeaf('tab')` runs, activates the new leaf only when `focusNewTab` ("Always focus new tabs", on by default) is on. With it off, a Cmd+click on a link opens the note in a tab that never becomes active.
+- **"Always focus new tabs" decides it for `getLeaf('tab')`**: `getLeaf('tab')` activates the new leaf only when `focusNewTab` ("Always focus new tabs", on by default) is on. With it off, a Cmd+click on a link opens the note in a tab that never becomes active.
 - **Send focus back explicitly**: after the open, `workspace.setActiveLeaf(previousLeaf, { focus: true })` hands the active leaf and keyboard focus back.
 - **An unselected tab's editor takes a cursor, not focus**: `editor.focus()` there leaves focus where it was and does not select the tab, while `editor.setCursor()` there persists until the tab is shown.
 - **`editor.hasFocus()` reads the window too**: it reads `false` whenever the window itself lacks OS focus. Judge focus by `document.activeElement`.
@@ -134,7 +134,7 @@ This relies on Obsidian's internal `Value` implementation. If the internal prope
 A `.base` file's save and reload behavior depends on how it is open, and the differences make an outside write to any open form unsafe.
 
 - **Config writes never touch disk directly.** `BasesViewConfig.set(key, value)` mutates the config's in-memory data object — `null` deletes a key, any other value (including `undefined`) is assigned — then calls the owning query's `save()`, routed to whichever save function the hosting instance registered. `get(key)` returns the raw stored value with no schema-default fallback (see "Bases `config.get()` returns the raw stored value" below). `getAll()` returns that same live data object, or a fresh empty one before anything is set.
-- **A standalone tab** debounces its save 2000ms from the *first* pending change — a later change in the same window does not restart the timer — and the flush serializes whatever the view's query holds at flush time, not the value at the moment of the edit. The tab ignores its own resulting disk write (a saving flag, then an equality check against what it last wrote), but an outside write that differs is loaded as a new query object, **replacing** the tab's own unflushed changes rather than merging with them.
+- **A standalone tab** debounces its save 2000ms from the *first* pending change — a later change in the same window does not restart the timer — and the flush serializes whatever the view's query holds at flush time, not the value at the moment of the edit. The tab ignores its own resulting disk write, but an outside write that differs is loaded as a new query object, **replacing** the tab's own unflushed changes rather than merging with them.
 - **An embedded view** debounces its save 1000ms and writes the query object its last change belonged to — even when a write from elsewhere has since reloaded the embed into a newer one, so its flush can land a stale copy over that write. Unlike a standalone tab, it reloads on every change to the file, its own writes included.
 - **A view written as a code block in a note** saves through a short-debounced rewrite of the block's own text in the host note — it never touches a `.base` file at all.
 - **A same-content reload keeps the same config object.** `QueryController.setQuery()` re-uses the existing query object when the incoming query serializes identically to what it already holds, so a round-trip that changes nothing does not invalidate an object a caller is still holding. Any other reload assigns a new query object, and the controller re-points the active view's config to it on every update regardless.
@@ -161,7 +161,7 @@ For the data loss a `vault.process()` write risks in the same window, see "Known
 
 ## A Bases layout switch keeps the view's data
 
-**Observed**: 2026-09-27, Obsidian 1.14.2 (read from `app.js`)
+**Observed**: 2026-09-27, Obsidian 1.14.2
 
 A view's settings live in one data object that every layout reads, so switching a view's layout hands the same keys to the next layout.
 
@@ -177,11 +177,11 @@ A view's settings live in one data object that every layout reads, so switching 
 
 ## Bases `config.get()` returns the raw stored value
 
-**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2), read from `app.js`. An earlier note, observed on 1.12.1 (installer 1.11.4), said `get()` fell back to the schema default; 1.14.2 does not.
+**Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2). An earlier note, observed on 1.12.1 (installer 1.11.4), said `get()` fell back to the schema default; 1.14.2 does not.
 
-- **No fallback**: `BasesViewConfig.get(key)` returns `data?.[key]`, so a key the view does not store reads `undefined`. `getAll()` returns `this.data || {}` (app.js 1.14.2 L136285): the live `data` object, or a fresh `{}` while nothing is stored.
-- **`set(key, null)` deletes the key**: `set()` runs `null === t ? delete this.data[e] : (this.data[e] = t), this.query.save()` (L136311), so `null` is the only value that removes a key — see "How an open `.base` saves and reloads" above for where the save goes. A patch format that uses `null` for "remove this key" therefore applies through `set()` as is, and a test stand-in for the config matches Obsidian only if its own `set(key, null)` deletes and its `getAll()` returns the live object.
-- **Schema defaults live in the settings UI only**: each control in the view settings menu shows `config.get(key) ?? option.default`. A reader that wants the same value for an absent key must apply its own default.
+- **No fallback**: `BasesViewConfig.get(key)` returns the stored value, so a key the view does not store reads `undefined`. `getAll()` returns the live data object, or a fresh `{}` while nothing is stored.
+- **`set(key, null)` deletes the key**: any other value, `undefined` included, is stored, and every `set()` then saves the query, so `null` is the only value that removes a key — see "How an open `.base` saves and reloads" above for where the save goes. A patch format that uses `null` for "remove this key" therefore applies through `set()` as is, and a test stand-in for the config matches Obsidian only if its own `set(key, null)` deletes and its `getAll()` returns the live object.
+- **Schema defaults live in the settings UI only**: each control in the view settings menu shows the stored value, or the option's `default` when none is stored. A reader that wants the same value for an absent key must apply its own default.
 
 ### Implication for dynamic defaults
 
@@ -204,22 +204,22 @@ Accept that default-valued properties are absent from YAML, and resolve an absen
 
 ## Bases view options have no change callback
 
-**Observed**: 2026-09-25, API 1.13.1 typings; re-run behavior read from `app.js` 1.14.2.
+**Observed**: 2026-09-25, API 1.13.1 typings; re-run behavior measured in Obsidian 1.14.2.
 
 No `Bases*Option` type — nor the shared `BasesOption` base interface, nor `BasesOptionGroup` — declares an `onChange`; the only per-control hook is `shouldHide?: () => boolean`. A setting that depends on another can therefore only be hidden and ignored when read — never cleared or reset when the other one changes.
 
-- **Re-run trigger**: after every control's own `set(key, value)` call, Obsidian calls `updateHiddenOptions()`, which re-invokes `shouldHide()` for every control across all groups in the panel — not just the control that changed.
-- **Group auto-hide**: for a `"group"`-type control that isn't itself hidden by its own `shouldHide()`, `updateHiddenOptions()` also hides the group when every one of its items is hidden — the group stays visible only while at least one item inside it is.
+- **Re-run trigger**: after every control's own `set(key, value)` call, Obsidian re-invokes `shouldHide()` for every control across all groups in the panel — not just the control that changed.
+- **Group auto-hide**: for a `"group"`-type control that isn't itself hidden by its own `shouldHide()`, Obsidian also hides the group when every one of its items is hidden — the group stays visible only while at least one item inside it is.
 - **Groups cannot nest**: `BasesAllOptions` is `BasesOptions | BasesOptionGroup<BasesOptions>` — a group's `items` are typed as `BasesOptions[]`, the leaf-option union, never `BasesAllOptions[]`. A group cannot contain another group.
 
 ## Bases can build a view it never loads
 
-**Observed**: 2026-12-01, Obsidian 1.15.1 (installer 1.15.0), read from `app.js`
+**Observed**: 2026-12-01, Obsidian 1.15.1 (installer 1.15.0)
 
-`QueryController.update()` (app.js 1.15.1 L118484) builds a view from its factory and hands it to `addChild()`, which loads a child only while the controller itself is loaded (L46235).
+A Bases view is a child component of its `QueryController`, and `addChild()` loads a child only while the parent itself is loaded.
 
-- **Built after its leaf closed**: a `.base` file view sets its query once its file read resolves (`loadFileInternal()` L130764, then `setViewData()` L144464, `setQuery()`, `update()`), and an embedded base once its own read resolves (`loadFile()` L118760). Neither checks after the `await` that it is still loaded. When the leaf or embed unloads during the read — a popout closed while its base is opening, say — the unloaded controller still runs `update()` and constructs a view that is never loaded.
-- **`unload()` skips a never-loaded component**: `Component.unload()` returns at once unless `_loaded` is set (L46226), so neither the registered cleanups nor `onunload()` run when the controller later drops the view through `removeChild()` or `clear()`.
+- **Built after its leaf closed**: a `.base` file view and an embedded base build their view only once their file read resolves, and do so even when the leaf or embed unloaded during the read — a popout closed while its base is opening, say. The unloaded controller then constructs a view that is never loaded.
+- **`unload()` skips a never-loaded component**: `Component.unload()` does nothing on a component that was never loaded, so neither the registered cleanups nor `onunload()` run when the controller later drops the view through `removeChild()` or `clear()`.
 - **Subscribe in `onload()`, never the constructor**: anything a Bases view's constructor registers outlives a view built this way, and its handlers keep running against a dead view, whose closed popout's document no longer behaves like a live one (see "A closed popout's `document.fonts.ready` is `undefined`" in `electron-popout-quirks.md`). What `onload()` registers exists only for a loaded view, so it goes when the view unloads.
 
 ## A plugin reload leaves its open Bases views running
@@ -228,8 +228,8 @@ No `Bases*Option` type — nor the shared `BasesOption` base interface, nor `Bas
 
 `app.plugins.disablePlugin()` followed by `enablePlugin()` does re-evaluate `main.js` — module-level state is new afterwards — but every open Bases view the plugin registered stays in place, still running the previous module's code.
 
-- **Nothing rebuilds a Bases view**: `registerBasesView` (app.js 1.14.2 L170695) only adds to the Bases plugin's `registrations` map, and the plugin's unload only deletes that entry. `QueryController.update()` (L147133) builds a new view only when the config's `type` differs from the live view's, and a reload changes no type.
-- **Ordinary views are rebuilt**: the workspace rebuilds every leaf of a plugin view type registered with `registerView` on `view-registered`/`view-unregistered` (L167310).
+- **Nothing rebuilds a Bases view**: registering a Bases view type, or unregistering it on unload, leaves every open view of it in place. A view is rebuilt only when its config's `type` changes, and a reload changes no type.
+- **Ordinary views are rebuilt**: the workspace rebuilds every leaf of a plugin view type registered with `registerView` when that type is registered or unregistered.
 - **Diagnostic trap**: a stale open view reads exactly like a reload that never re-read `main.js`. The reload did re-read it; the open view kept the old code.
 - **Confirming every view runs the current build**: collect the views reachable from the leaves (see "Finding every controller" in `undocumented-obsidian-apis.md`) and check that they share one constructor — or, where several view classes extend one shared parent class, one parent class: `Object.getPrototypeOf(Object.getPrototypeOf(view)).constructor`. A view left from the previous load carries a different one.
 
@@ -237,9 +237,9 @@ To rebuild the stale views, see "Replacing a view in place" in `undocumented-obs
 
 ### What triggers an in-place reload
 
-Obsidian never watches `main.js` itself: the plugin manager's `raw` handler reacts only to an enabled plugin's `data.json`. An in-place reload — a disable, then an enable, without restarting the app — comes only from:
+Obsidian never watches `main.js` itself: of an enabled plugin's files, a change on disk reaches it only for `data.json`. An in-place reload — a disable, then an enable, without restarting the app — comes only from:
 
-- **`installPlugin`**, on install AND update (L171688): it runs `disablePlugin`, then `enablePlugin(id, true)`, when the plugin is loaded.
+- **`installPlugin`**, on install AND update: it disables, then re-enables, a plugin that is loaded.
 - **The CLI's `plugin:reload`**.
 - **The Restricted mode toggle**.
 - **The plugin's own toggle** in the Community plugins settings.
@@ -251,8 +251,8 @@ When a plugin reloads in place on an iPad, the likely trigger is Hot Reload itse
 
 During an in-place reload the plugin's stylesheet is absent from the disable until after `onload` resolves:
 
-- **Removed first**: `Component.unload` (L53915) runs registered cleanups last-registered first, then `onunload()`. `loadCSS` registers the stylesheet's `detach()` after `onload`, so the stylesheet is gone before the cleanups `onload` registered run, and before `onunload()`.
-- **Inserted last**: `loadPlugin` runs `load()`, then `loadCSS()`.
+- **Removed first**: `Component.unload` runs registered cleanups last-registered first, then `onunload()`, and the stylesheet is gone before the cleanups `onload` registered run, and before `onunload()`.
+- **Inserted last**: the stylesheet returns only after `onload` resolves.
 
 Measured, with the `changed` events of `app.plugins` (see `undocumented-obsidian-apis.md`):
 
@@ -270,7 +270,7 @@ Measured, with the `changed` events of `app.plugins` (see `undocumented-obsidian
 
 ### The vault `rename` event fires before `renameFile` resolves
 
-**Observed**: 2026-10-12 (Android) and 2026-10-15 (macOS desktop), Obsidian 1.14.4; the call order read from `app.js`
+**Observed**: 2026-10-12 (Android) and 2026-10-15 (macOS desktop), Obsidian 1.14.4
 
 `app.fileManager.renameFile(file, newPath)` runs the rename inside a queued link update, and the vault's `rename` event fires in the middle of it:
 
@@ -286,10 +286,10 @@ Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) an
 
 ### A case-only rename fails on Android shared storage
 
-**Observed**: 2026-10-11 to 2026-10-12, Obsidian 1.14.4, Pixel 8a (GrapheneOS); the adapter check read from `app.js`
+**Observed**: 2026-10-11 to 2026-10-12, Obsidian 1.14.4, Pixel 8a (GrapheneOS)
 
 - **The filesystem folds case**: Android's shared storage resolves names case-insensitively — `test -e /storage/emulated/0/DOCUMENTS` succeeds with only `Documents` present.
-- **The mobile adapter assumes it does not**: before renaming, an adapter throws `Destination file already exists!` when the destination exists, unless the adapter is flagged case-insensitive and the two paths differ only in case. The desktop adapter sets that flag by probing its filesystem; the mobile adapter hard-codes it to `false`, and its probe does nothing.
+- **The mobile adapter assumes it does not**: before renaming, an adapter throws `Destination file already exists!` when the destination exists. The desktop adapter detects a case-insensitive filesystem and lets a rename that changes only case through; the mobile adapter treats every filesystem as case-sensitive.
 - **So `Note.md` → `note.md` throws**: the destination "exists" because it is the source itself. `vault.rename`, `fileManager.renameFile` and `adapter.rename` all end in that check.
 - **Two steps work**: rename to a temporary sibling name that exists in no case first, then to the target. Not measured on iOS.
 
@@ -312,15 +312,15 @@ Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) an
 
 ## Tooltips have no public hide
 
-**Observed**: 2026-10-15, Obsidian 1.14.4 (read from `app.js`)
+**Observed**: 2026-10-15, Obsidian 1.14.4
 
-- **The API can only show one**: `displayTooltip()` and `setTooltip()` are public; the function that hides the tooltip on screen is module-private.
+- **The API can only show one**: `displayTooltip()` and `setTooltip()` are public, and no public call hides the tooltip on screen.
 - **Empty content is a no-op**: `displayTooltip(el, '')` returns at once, so it neither hides nor replaces the tooltip on screen.
-- **Obsidian hides its own through that private function**: the Add exclusion dialog behind the Excluded files setting shows its empty-filter error with `displayTooltip(input, message, { classes: ['mod-error'] })` and calls the private hide 2s later on the dialog window's timer. A plugin showing an error tooltip the same way has no call that takes it down.
+- **Obsidian's own error tooltips hide on their own**: the Add exclusion dialog behind the Excluded files setting shows its empty-filter error as a `mod-error` tooltip on the input, which disappears 2s later. A plugin showing an error tooltip with `displayTooltip(input, message, { classes: ['mod-error'] })` has no call that takes it down.
 
 ## `AbstractInputSuggest` defaults
 
-**Observed**: 2026-10-15, Obsidian 1.14.4 (read from `app.js`)
+**Observed**: 2026-10-15, Obsidian 1.14.4
 
 - **`limit` cuts after `getSuggestions()`**: the returned array is sliced to `limit` (100 by default; 0 disables the cut) before rendering, so a row appended last — a "Create …" entry after the matches, say — is the first one cut.
 - **The default `selectSuggestion()` only calls back**: it runs the callback passed to `onSelect()` and nothing else. It neither writes the input nor closes the popover; the override or the callback has to call `setValue()` and `close()`.
