@@ -2,13 +2,13 @@
 title: Reading view's inline HTML
 description: Which text of a line's inline HTML Reading view shows. Covers the render order and the sanitizer, raw-text elements and where they end, elements hidden by CSS or element semantics, elements the sanitizer drops or unwraps, how markup inside `svg` and `math` parses and reads, block start tags that close the paragraph, and lines that open an HTML block, where no Markdown is parsed.
 author: 🤖 Generated with Claude Code
-updated: 2026-10-15
+updated: 2026-12-02
 ---
 # Reading view's inline HTML
 
 Reading view turns a line into visible text in two steps: Obsidian's Markdown parser renders the line to HTML, then its sanitizer parses that HTML with the browser's own parser and cleans the resulting tree, which the browser styles with CSS. Which part of a line's inline HTML shows follows from that order. It matters to a plugin that reproduces what Reading view shows for a line — a title, a preview, a search snippet — without rendering it.
 
-The sanitizer is a bundled DOMPurify 3.0.1, configured with `FORBID_TAGS: ['style']` and `ADD_TAGS: ['iframe']`.
+The sanitizer is DOMPurify, reachable as `window.DOMPurify` in the console. Beyond DOMPurify's defaults, it drops `style` elements and keeps `iframe` elements.
 
 **Observed**: 2026-10-12 to 2026-10-15, Obsidian 1.14.4 (Electron 43) — each example is the `innerText` of an attached container rendered with `MarkdownRenderer.render`, a technique with a precondition described in "MarkdownRenderer from the DevTools console" in `undocumented-obsidian-apis.md`
 

@@ -2,7 +2,7 @@
 title: Obsidian API quirks
 description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Reading view's stale hidden editor, background tabs and focus, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 # Obsidian API quirks
 
@@ -125,7 +125,7 @@ if (Array.isArray(data)) {
 
 ### Fragility
 
-This relies on Obsidian's internal `Value` implementation. If the internal property is renamed or restructured, access breaks silently (returns `undefined`). There is no public API alternative for extracting raw values beyond `toString()`.
+This relies on the undocumented `data` property of a `Value`. If that property is renamed or restructured, access breaks silently (returns `undefined`). There is no public API alternative for extracting raw values beyond `toString()`.
 
 ## How an open `.base` saves and reloads
 

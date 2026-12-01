@@ -2,7 +2,7 @@
 title: iOS WebKit quirks
 description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), a -webkit-line-clamp stray ellipsis beside a float, compositor layer shifts, touch hit-testing, long-press image drag, and click synthesis — plus hover media queries on iPad and the native requestUrl transport.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 # iOS WebKit quirks
 
@@ -162,7 +162,7 @@ The probe does not say which input made the `any-*` queries match — a hovering
 - **`any-hover` does not rule out touch**: a rule or check that gates touch behavior on `any-hover` also governs finger input on such an iPad. A script check that reads the same two `any-*` queries through `matchMedia()` is true there too.
 - **Name touch states in every hover lock**: when an `@media (any-hover: hover)` block locks behavior behind a desktop hover state, a state the touch tap path sets must also be named inside it, or the behavior stays locked on such an iPad.
 
-See `obsidian-ui-internals.md` for how Obsidian's own press feedback treats a trackpad hover and a Pencil hover on a tablet.
+See `obsidian-ui-behavior.md` for how Obsidian's own press feedback treats a trackpad hover and a Pencil hover on a tablet.
 
 ## `requestUrl` is a native call on iOS, not WKWebView networking
 

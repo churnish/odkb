@@ -2,7 +2,7 @@
 title: Electron popout window quirks
 description: Platform-specific quirks when running plugin code in Electron popout (BrowserWindow) windows — observers, animation frames, hit-testing, element creation, image downloads, cleared image sources and a closed popout's `fonts.ready`.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 # Electron popout window quirks
 
@@ -25,7 +25,7 @@ new win.ResizeObserver((entries) => { ... });
 
 **Observed**: 2026-09-26, Obsidian 1.14.2 (installer 1.14.2), Electron 43
 
-Obsidian's `enhance.js` runs in every window, and each run gives that window's `Node.prototype` a `createEl` that calls the same window's global `createEl`. So `el.createEl()` and `el.createDiv()` build the new element in the document of the window whose prototype `el` inherits — `el.constructorWin` — which is not always `el.doc`.
+Each window's `Node.prototype` carries its own `createEl`, which builds through that same window's global `createEl`. So `el.createEl()` and `el.createDiv()` build the new element in the document of the window whose prototype `el` inherits — `el.constructorWin` — which is not always `el.doc`.
 
 - **Leaf DOM inherits from the main window**: every workspace item's `containerEl` comes from the main window's global `createDiv()`, and a view's `containerEl` from `leaf.containerEl.createDiv(...)`. Those elements keep main-window prototypes after the leaf moves to a popout — they pass the main window's `instanceof HTMLElement` while their `ownerDocument` is the popout's — so anything built from them with `createEl`/`createDiv` starts in the main window's document and moves into the popout's on append.
 - **Options apply before the append**: the global `createEl` creates the element, applies `cls`, `text`, `attr` and the other options, runs the callback, and only then appends it to `parent`.

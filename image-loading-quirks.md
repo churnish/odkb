@@ -2,7 +2,7 @@
 title: Image loading quirks
 description: What an img reports and paints while its picture is still downloading, when its first decode holds a frame or paints blank, and when changing, removing or sharing its source aborts, joins or restarts the download — measured in Chromium (Electron, Android WebView) and WebKit (Safari).
 author: 🤖 Generated with Claude Code
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 # Image loading quirks
 
@@ -106,4 +106,4 @@ Probe precondition: Chromium opens at most six connections per host, so with six
 - **Same value, no retry**: setting a `background-image` that failed to load to the same value again fetches nothing.
 - **Through `none` or another URL, a retry**: setting `none`, or another URL, and then the original value fetches it again.
 
-Measured in a visible window on a 2px element, with the server down for the first load and back up for the retry, the intermediate value held for two animation frames before the original was restored, and a fresh URL per trial. See `obsidian-ui-internals.md` for how Bases' Cards view depends on this.
+Measured in a visible window on a 2px element, with the server down for the first load and back up for the retry, the intermediate value held for two animation frames before the original was restored, and a fresh URL per trial. See `obsidian-ui-behavior.md` for how Bases' Cards view depends on this.
