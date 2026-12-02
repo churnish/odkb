@@ -1,6 +1,6 @@
 ---
 title: Electron popout window quirks
-description: Platform-specific quirks when running plugin code in Electron popout (BrowserWindow) windows — observers, animation frames, hit-testing, element creation, image downloads, cleared image sources and a closed popout's `fonts.ready`.
+description: Platform-specific quirks when running plugin code in Electron popout (BrowserWindow) windows — observers, animation frames, hit-testing, `instanceof` across windows, element creation, image downloads, cleared image sources and a closed popout's `fonts.ready`.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-02
 ---
@@ -149,7 +149,8 @@ function getAllDocuments(): Document[] {
 ```
 
 - **`defaultView` guard**: Filter by `child.doc?.defaultView` to exclude documents from already-closed windows. Without this, `doc.body` may be null, causing observer setup to throw.
-- **Cross-context `instanceof`**: `child.doc instanceof Document` returns `false` because the popout's `Document` comes from a different realm, with its own `Document` constructor. The object is a real `Document` — use duck typing or skip the check.
+- **Cross-context `instanceof`**: before Obsidian 1.16, `child.doc instanceof Document` returns `false` because the popout's `Document` comes from a different realm, with its own `Document` constructor. The object is a real `Document` — use duck typing or skip the check, which code supporting a `minAppVersion` below 1.16 still needs.
+  - **Obsidian 1.16**: `EventTarget` and `Event` carry their own `Symbol.hasInstance`, and `instanceof` against node and event classes (`Node`, `Element`, `HTMLElement`, `MouseEvent`, `KeyboardEvent`) matches a popout's nodes and events (observed in 1.16.0 desktop). `Document` inherits the same `Symbol.hasInstance`; a popout's document was not tested against it. Other classes, such as `File` and `DOMRect`, still do not match across windows.
 - **Undocumented API**: `floatingSplit` is not in Obsidian's public type definitions. It has been stable across Obsidian 1.8–1.12.
 
 **Observed**: 2026-04-14, Obsidian 1.12.7
