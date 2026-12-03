@@ -32,7 +32,7 @@ A plugin toggles its own class on an Obsidian-owned element and expects `display
 
 That is **(0,5,0)**: four classes plus `:not(.mod-error)`. Adding one ancestor class to the plugin rule gets to (0,3,0) and still loses. The element keeps rendering, and — because the plugin's own class *is* applied and `matches()` returns true — the failure looks like a JS bug rather than a cascade loss.
 
-The value that rule sets is a variable: `app.css` defines `--metadata-display-editing` and `--metadata-display-reading` on `body`, and Reading view's rule, `.markdown-preview-view.show-properties .metadata-container` (0,3,0), reads `--metadata-display-reading` the same way. That variable is the way in; see "Choosing the fix".
+The value that rule sets is a variable: `app.css` defines `--metadata-display-editing` and `--metadata-display-reading` on `body`, and Read view's rule, `.markdown-preview-view.show-properties .metadata-container` (0,3,0), reads `--metadata-display-reading` the same way. That variable is the way in; see "Choosing the fix".
 
 ## Diagnose before guessing
 
@@ -104,7 +104,7 @@ The properties container from "The trap" takes (3): every `app.css` rule that sh
 }
 ```
 
-**Verified**: 2026-10-18, Obsidian 1.14.4 — the container stays hidden in Live Preview and Reading view.
+**Verified**: 2026-10-18, Obsidian 1.14.4 — the container stays hidden in Edit view and Read view.
 
 **Limit**: a theme rule that sets the container's `display` directly, at higher specificity than the plugin rule, still shows it; only `!important` would beat that.
 

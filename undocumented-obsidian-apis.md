@@ -2,7 +2,7 @@
 title: Undocumented Obsidian APIs
 description: Useful undocumented properties and methods discovered through runtime inspection.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 # Undocumented Obsidian APIs
 
@@ -42,7 +42,7 @@ Every rendered base — standalone, embedded with `![[File.base]]`, or written a
 Walking `_children` — each `Component`'s list of child components — down from every `leaf.view` reaches every controller:
 
 - **Every form**: standalone bases, embedded bases and code block bases.
-- **Hidden ones too**: in Reading view, and in the editor Obsidian keeps rendered but hidden behind it — plus a detached controller that was still loaded.
+- **Hidden ones too**: in Read view, and in the editor Obsidian keeps rendered but hidden behind it — plus a detached controller that was still loaded.
 - **Except on a canvas**: a canvas's embeds hang off `leaf.view.canvas.nodes` → `node.child`, not off `_children`.
 
 Measured: the walk across 19 leaves took 0.4ms.
@@ -63,7 +63,7 @@ Measured on macOS desktop after a real plugin reload:
 - **The swap takes**: the new view was an instance of the current module's class, the old one unloaded, and 8 swaps raised no errors.
 - **The rebuilt view starts at the top**: two views scrolled to 1380px and 1400px both came back at 0.
 - **Ephemeral state carries the position**: bracketing the swap with `getEphemeralState()` before and `setEphemeralState(state)` after brought a popout scrolled to 1195px back with its anchor item at exactly its saved 28px offset. During an in-place reload, though, the old view's scroll drifts before the plugin's own code can snapshot it — see `obsidian-api-quirks.md`.
-- **A hidden view gets no data**: Bases feeds a view in the hidden editor behind Reading view no data at all. Rebuilt views there had `data` unset and rendered nothing; switching the note to Live Preview then rendered 20 and 2 items in the same views.
+- **A hidden view gets no data**: Bases feeds a view in the hidden editor behind Read view no data at all. Rebuilt views there had `data` unset and rendered nothing; switching the note to Edit view then rendered 20 and 2 items in the same views.
 
 ### Formula definitions
 
@@ -89,7 +89,7 @@ Driving a Bases view's settings menu ("Configure view") from a probe, rather tha
 - **Opening it synthetically**: a synthetic `contextmenu` `MouseEvent` dispatched on `viewMenu.toolbarItem.button.buttonEl` opens the settings page for the current view (verified on an embedded Bases view).
 - **Switching layout persists only through the query's own save**: `page.view.type = '<type>'; page.display(page.view); page.controller.query.save()` reaches disk, because it goes through the query's own save function. Assigning `config.type` directly and calling `setQueryAndView` does not.
 - **CDP clicks on the Layout dropdown are unreliable**: clicking the Layout combobox's suggestion items via CDP times out as "not interactive". The popover also renders into the app's currently active window, which may not be the window the base itself is open in.
-- **Capturing an embed's controller**: wrap the controller prototype's `update` method — taken from any standalone Bases leaf's controller, since the prototype is shared — and filter invocations on `this.query.file.path`. One embed rendered in Reading view can construct several controllers; only one of them is the one actually visible.
+- **Capturing an embed's controller**: wrap the controller prototype's `update` method — taken from any standalone Bases leaf's controller, since the prototype is shared — and filter invocations on `this.query.file.path`. One embed rendered in Read view can construct several controllers; only one of them is the one actually visible.
 
 ## DragManager (`app.dragManager`)
 
@@ -168,7 +168,7 @@ The popover's own scope shadows whatever key bindings were active before it, so 
 
 `require('obsidian')` throws in the DevTools console, so a probe cannot import `MarkdownRenderer` or `Component`. An open Markdown leaf reaches both:
 
-- **The static `render` is inherited**: `leaf.view.previewMode` is a `MarkdownPreviewView`, whose class extends `MarkdownRenderer`, so `leaf.view.previewMode.constructor.render(app, markdown, el, sourcePath, component)` is `MarkdownRenderer.render`. It runs the same parser and sanitizer as Reading view. `previewMode` exists while the leaf is in editing mode too.
+- **The static `render` is inherited**: `leaf.view.previewMode` is a `MarkdownPreviewView`, whose class extends `MarkdownRenderer`, so `leaf.view.previewMode.constructor.render(app, markdown, el, sourcePath, component)` is `MarkdownRenderer.render`. It runs the same parser and sanitizer as Read view. `previewMode` exists while the leaf is in Edit view or Source view too.
 - **`Component` is on the view's prototype chain**: the first prototype up from `leaf.view` that owns both `load` and `addChild` has `Component` as its `constructor`.
 - **Read `innerText` from an attached element**: `innerText` honors CSS (`display: none`, `visibility: hidden`, the `hidden` attribute) only for an element in a rendered document; on a detached one it returns all the text. Measured: `a <span style="display:none">HID</span> b` read `a HID b` from a detached container and `a b` once it was attached off-screen.
 
@@ -193,6 +193,8 @@ component.unload();
 - **`menu.items`**: Mutable array of `MenuItem` objects. Can be spliced synchronously before `showAtPosition` to reorder items.
 - **`MenuItem.menu`**: Back-reference to the parent `Menu` instance. Available during `addItem` callbacks.
 - **`MenuItem.titleEl`**: The title element. Separators lack `titleEl`, `iconEl`, and `section` — only have `menu` and `dom`. Useful for detecting separators: `!item.titleEl`.
+- **`Menu.setSectionSubmenu(section, { title, icon })`**: Folds every item of `section` into one submenu item with that title and icon, as the built-in file menus show their `info.copy` items under "Copy path". `workspace.handleLinkContextMenu` sets it for `info.copy` itself when the link resolves to a file, so a menu built on that call needs no call of its own. Verified in 1.16.0.
+- **`Menu.forEvent(e)`** (public, behavior undocumented): Returns the same menu for the same event, so every handler that calls it for one `contextmenu` event adds to one menu. It calls `e.preventDefault()` and shows the menu itself from a timer, not synchronously, so no `showAtMouseEvent` call is needed. Observed in 1.16.0.
 
 ### File explorer folder context menu sections
 
@@ -215,7 +217,7 @@ Observed in Obsidian 1.12.5.
 - **`getBacklinksForFile(file)` costs a whole-vault walk**: each call takes time in proportion to every reference in the vault, so calling it once per file costs one whole-vault walk per file.
 - **`iterateAllRefs(callback)` visits every reference once**: it calls back with `(sourcePath, ref)` for each Markdown file's frontmatter links, links and embeds, then for every canvas's references.
 - **One walk can index a whole batch**: resolving each `ref.link` as `getFirstLinkpathDest(getLinkpath(ref.link), sourcePath)` gives the same sources `getBacklinksForFile` reports, in the same first-seen order.
-- **`resolvedLinks` is not a substitute**: its sources are ordered by when each file was resolved, not in the order `getBacklinksForFile` reports, and it lags edits behind an async queue.
+- **Bases' `file.backlinks` follows `resolvedLinks`, not this walk**: a Bases view lists a file's backlinks in `metadataCache.resolvedLinks` key order, the order each source was resolved, which can differ from `getBacklinksForFile`'s (a canvas source resolved first leads in Bases). To match a Bases view, index the public `resolvedLinks` instead: one pass over it matched Bases' value on every card of a 6,562-card base (Obsidian 1.15.1, 2026-12-02). It lags an edit until the resolver queue drains, as Bases does.
 
 ```ts
 // One walk for a batch of files: target path → source paths, in first-seen order
@@ -255,6 +257,23 @@ For which tags it indexes and which it skips, see `obsidian-api-quirks.md`.
 - **`setType(name, widget)` is the safe write**: it updates the in-memory property type map at once, saves `.obsidian/types.json`, then fires `changed` with the lowercased name. `unsetType(name)` removes an assignment the same way. Measured: `getAssignedWidget(name)` returned the new type before the save resolved, and `types.json` held it afterwards.
 - **Names are case-insensitive**: the map is keyed by the lowercased name and keeps the casing of the first assignment.
 - **Why not read-modify-write `types.json`**: Obsidian picks up an outside write to the file only after a short debounce, so it reaches the in-memory map late, and any `setType` in that window saves the in-memory map over it.
+
+## Mobile navbar (`app.mobileNavbar`)
+
+**Observed**: 2026-12-03, Obsidian 1.16.0, Android (Pixel 8a); iOS unmeasured
+
+`app.mobileNavbar` drives the phone's navigation hide, the one Full screen runs as a note scrolls. It is null on desktop.
+
+- **`hideNavigation()`**: adds `is-hidden-nav` to the body, which hides the navbar and the view header and fades the status bar. The page's size does not change.
+- **`restoreNavigation(animate)`**: removes `is-hidden-nav`; `true` animates the return.
+- **Who calls it**: Markdown views hide and restore it as they scroll; Bases views never do.
+- **Native interface**: with the Native interface setting on (`has-native-chrome` on the body), the bars around the page are native, drawn outside the web page, and follow only `is-hidden-nav`, so this call is the only way to hide them. The DOM `.mobile-navbar` stays in the page at `visibility: hidden`, and the setting sets `--navbar-height` to 64px.
+- **Obsidian restores it on its own**: on any window `mousedown`, and on other triggers of its own, the soft keyboard among them. Code that hides other UI alongside the navigation can follow the restore with a `MutationObserver` on the body's `class` (`attributeFilter: ['class']`), so the native bars never return over UI that is still hidden.
+- **Rules `is-hidden-nav` applies inside the page**:
+  - **`.view-header`**: a hidden rule at specificity 0,3,0, and an `::after` reaching a header's height below where the hidden header slides to. A header held in place while the class is on lets that `::after` catch taps in the content below it.
+  - **`--view-bottom-fade-mask`**: redefined to an opaque gradient. The mask of `.workspace-split.mod-root` reads it, so read the split's own mask before calling `hideNavigation()`.
+- **Each toggle restyles the whole document**: the class's rules redefine inherited variables. Measured on the Pixel 8a, per toggle: 3.1ms median with 1,239 elements; 5.5ms median, 19.9ms max with 1,935; against 0.9–1.6ms for an inert body class.
+- **The navbar moves by `translate`**: on 1.16.0 `.mobile-navbar` transitions `translate` (0.3s ease-out), not `transform`, and hidden sits at `translate: 0 calc(var(--navbar-height) + var(--navbar-bottom-offset))`. An inline `transform` written to slide it jumps; write `translate` to have its own transition animate it.
 
 ## Plugins (`app.plugins`)
 

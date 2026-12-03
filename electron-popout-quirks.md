@@ -149,8 +149,8 @@ function getAllDocuments(): Document[] {
 ```
 
 - **`defaultView` guard**: Filter by `child.doc?.defaultView` to exclude documents from already-closed windows. Without this, `doc.body` may be null, causing observer setup to throw.
-- **Cross-context `instanceof`**: before Obsidian 1.16, `child.doc instanceof Document` returns `false` because the popout's `Document` comes from a different realm, with its own `Document` constructor. The object is a real `Document` — use duck typing or skip the check, which code supporting a `minAppVersion` below 1.16 still needs.
-  - **Obsidian 1.16**: `EventTarget` and `Event` carry their own `Symbol.hasInstance`, and `instanceof` against node and event classes (`Node`, `Element`, `HTMLElement`, `MouseEvent`, `KeyboardEvent`) matches a popout's nodes and events (observed in 1.16.0 desktop). `Document` inherits the same `Symbol.hasInstance`; a popout's document was not tested against it. Other classes, such as `File` and `DOMRect`, still do not match across windows.
+- **Cross-context `instanceof`**: `EventTarget` and `Event` carry their own `Symbol.hasInstance`, so `instanceof` against node and event classes (`Node`, `Element`, `HTMLElement`, `Document`, `MouseEvent`, `KeyboardEvent`) matches a popout's nodes, documents and events, and a popout's classes match the main window's the same way: `child.doc instanceof Document` is `true`. Other classes, such as `File` and `DOMRect`, do not match an object from another window, and a popout's `window` is no `instanceof EventTarget` of the main window (observed 2026-12-02, Obsidian 1.16.0 desktop).
+  - **Before Obsidian 1.16**: each of these tests is `false` for an object from another window, since each popout is a separate realm with its own constructors. Code whose `minAppVersion` is below 1.16 duck-types instead (`contains`, `classList`, `closest`) or skips the check.
 - **Undocumented API**: `floatingSplit` is not in Obsidian's public type definitions. It has been stable across Obsidian 1.8–1.12.
 
 **Observed**: 2026-04-14, Obsidian 1.12.7

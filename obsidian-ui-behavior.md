@@ -10,7 +10,7 @@ How some of Obsidian's own UI behaves, observed and measured at runtime. Useful 
 
 ## Image lightbox
 
-Obsidian's own image viewer, opened by clicking an image in Reading view.
+Obsidian's own image viewer, opened by clicking an image in Read view.
 
 ### Mouse drag panning
 
@@ -53,7 +53,7 @@ Precondition: the step case was measured only in a desktop popout, where the lig
 
 ### Keyboard and focus: no trap
 
-**Observed**: 2026-09-26, Obsidian 1.14.2 (installer 1.14.2), Electron 43 — desktop popout, Reading view, trusted CDP key input
+**Observed**: 2026-09-26, Obsidian 1.14.2 (installer 1.14.2), Electron 43 — desktop popout, Read view, trusted CDP key input
 
 - **Tab leaves the lightbox**: it focuses its own container (`tabindex="-1"`) on open. Tab moves focus to the focusable controls behind it — the view header's buttons in the measured case — and further Tabs cycle through those, never returning to the lightbox, which stays open.
 - **Rings show under the dim**: nothing traps focus, so the control focused behind the lightbox draws its focus ring under the dimmed backdrop.

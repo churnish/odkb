@@ -1,6 +1,6 @@
 ---
 title: Obsidian API quirks
-description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Reading view's stale hidden editor, background tabs and focus, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
+description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Read view's stale hidden editor, background tabs and focus, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-02
 ---
@@ -28,7 +28,7 @@ When a user creates a new Bases view and quickly switches its type (e.g., from t
 After `vault.process()` or `vault.modify()` writes a note that a view shows, Obsidian reloads the view from the file:
 
 - **The reload trails the event**: the view reads the file asynchronously, so `setViewData(fileText, false)` runs +1 to +55 ms after the vault `modify` event.
-- **It fires `editor-change`**: the workspace `editor-change` event fires for that view, with `info` the `MarkdownView` — so `info.file` is the note — and the editor already holding the reloaded text. In Reading view only the current mode reloads; see "Reading view's hidden editor goes stale" below.
+- **It fires `editor-change`**: the workspace `editor-change` event fires for that view, with `info` the `MarkdownView` — so `info.file` is the note — and the editor already holding the reloaded text. In Read view only the current mode reloads; see "Read view's hidden editor goes stale" below.
 - **Hidden tabs reload too**: a tab that is not the selected one in its group reloads the same way.
 - **A clean view is overwritten**: a view that is not dirty takes the file's text as it stands. `requestSave()` marks a view dirty, and its save clears the flag as it starts.
 - **A dirty view is merged**: when a dirty view's text differs from both its last saved text and the new file text, Obsidian three-way merges the three and shows "“<name>” has been modified externally, merging changes automatically." Both changes are kept, and saved about 2s later.
@@ -39,28 +39,28 @@ After `vault.process()` or `vault.modify()` writes a note that a view shows, Obs
 
 - **Check once after subscribing**: the reload's `editor-change` can fire before an awaited `vault.read()` of the same file resolves, so a wait that subscribes only after that read misses it. Check the view's state once right after subscribing.
 - **Compare with line breaks normalized**: a view reports a CRLF file's text with LF line breaks, through `getViewData()` and `editor.getValue()` alike, while `vault.read()` returns the text as stored.
-- **A note ending at its properties fence keeps its ending**: a reload of a note whose text ends at the closing `---` of its properties appends no line break. Live Preview appends one only on the view's initial load, which leaves the view dirty until Obsidian saves it about 2s later.
+- **A note ending at its properties fence keeps its ending**: a reload of a note whose text ends at the closing `---` of its properties appends no line break. Edit view appends one only on the view's initial load, which leaves the view dirty until Obsidian saves it about 2s later.
 
 ### The metadata cache lags the write
 
 - **The cache indexes 4–7 ms after the write**: code running right after a write — another plugin's event fired right after its own write, say — still reads the old `getFileCache()` result.
 - **Parse the text instead of waiting**: run the written text through `computeMetadataAsync` (see `undocumented-obsidian-apis.md`) to judge its tags, headings or properties at once.
 
-## Reading view's hidden editor goes stale
+## Read view's hidden editor goes stale
 
 **Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop)
 
-A Markdown view in Reading view keeps its editor rendered but hidden behind the preview, and Obsidian stops updating it:
+A Markdown view in Read view keeps its editor rendered but hidden behind the preview, and Obsidian stops updating it:
 
-- **Only the current mode is updated**: in Reading view, a Properties panel edit and an outside write to the file update only the current mode. `view.editor.getValue()` can then hold text older than the file — a property added through the Properties panel stays out of it.
+- **Only the current mode is updated**: in Read view, a Properties panel edit and an outside write to the file update only the current mode. `view.editor.getValue()` can then hold text older than the file — a property added through the Properties panel stays out of it.
 - **The view's own text is current**: `view.getViewData()`, `view.data` and the file all hold the new text.
 - **A write into the hidden editor is lost**: it fires `editor-change`, with `info` the view, but never reaches the file.
 - **Switching back discards it**: on a switch back to editing, the editor reloads from `view.data`.
-- **How a note lands in Reading view**: a note Obsidian's own commands create opens for editing, in Source view or Live Preview, whatever "Default view for new tabs" says. A plain `leaf.openFile(file)` follows "Default view for new tabs" instead; `state: { mode: 'source' }` opens it for editing.
+- **How a note lands in Read view**: a note Obsidian's own commands create opens for editing, in Source view or Edit view, whatever "Default view for new tabs" says. A plain `leaf.openFile(file)` follows "Default view for new tabs" instead; `state: { mode: 'source' }` opens it for editing.
 
 ### Implication
 
-- **Read through `getViewData()`**: unless the code only runs in Source view or Live Preview, read a Markdown view's text through `getViewData()`, not `editor.getValue()`.
+- **Read through `getViewData()`**: unless the code only runs in Source view or Edit view, read a Markdown view's text through `getViewData()`, not `editor.getValue()`.
 - **Write through the editor only while editing**: when `view.getMode()` is not `'source'`, write the file instead.
 
 ## Opening a note in a background tab
@@ -306,8 +306,8 @@ Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) an
 | In a callout's title | Yes | `> [!note] #ct` → `#ct` |
 | In `<script>` content or a hidden element inside a paragraph | Yes | `a <script>#x</script>` → `#x` |
 
-- **The comment's closer line belongs to its `html` section**: the cache files a multi-line `<!-- … -->` as one `html` section, closer line included, so text after `-->` there is never tag-indexed — while Reading view shows it, as plain text.
-- **Indexing ignores visibility**: a tag inside `<span hidden>` or `<script>` in a paragraph is indexed although Reading view shows none of it. For which lines open an HTML block, see `reading-view-inline-html.md`.
+- **The comment's closer line belongs to its `html` section**: the cache files a multi-line `<!-- … -->` as one `html` section, closer line included, so text after `-->` there is never tag-indexed — while Read view shows it, as plain text.
+- **Indexing ignores visibility**: a tag inside `<span hidden>` or `<script>` in a paragraph is indexed although Read view shows none of it. For which lines open an HTML block, see `reading-view-inline-html.md`.
 - **The cache trails typing**: Obsidian re-indexes a note when its file is modified, which for an open note happens only once the editor's debounced save lands. A tag being typed is absent from `getFileCache()` until then, so code reacting to it at once must read it from the text. For the lag behind a vault write, see "The metadata cache lags the write" above.
 
 ## Tooltips have no public hide
