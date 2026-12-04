@@ -47,9 +47,9 @@ The rule's message tells you to replace `doc.createElement('div')` with `doc.win
 
 Call them on the parent element instead — but note they **append** to that element, so they only substitute for `createElement` when the append is unconditional. Detached creation (`insertBefore`, `after`, deferred parenting, conditional append) must stay `ownerDocument.createElement`.
 
-### `prefer-active-doc` is disabled upstream
+### `prefer-active-doc` warns from 0.6.0
 
-As of `eslint-plugin-obsidianmd` 0.4.1 the `prefer-active-doc` rule ships as `off` in the recommended config. Bare `document` references are not flagged. This is an upstream default, not a local override — do not add a local disable for it.
+`eslint-plugin-obsidianmd` 0.4.x shipped `prefer-active-doc` as `off` in the recommended config; 0.6.0 turns it on as a warning, so every bare `document` is flagged, fallbacks such as `el.ownerDocument ?? document` included. Its suggestion, `activeDocument`, is the focused window's document: wrong wherever the code means the main window's document (app-wide state Obsidian mirrors into popouts) or the document an element lives in. Judge each hit by what the code means, not by the rule's suggestion.
 
 ### `eslint --fix` coverage and per-rule scoping
 
