@@ -51,6 +51,10 @@ Call them on the parent element instead — but note they **append** to that ele
 
 `eslint-plugin-obsidianmd` 0.4.x shipped `prefer-active-doc` as `off` in the recommended config; 0.6.0 turns it on as a warning, so every bare `document` is flagged, fallbacks such as `el.ownerDocument ?? document` included. Its suggestion, `activeDocument`, is the focused window's document: wrong wherever the code means the main window's document (app-wide state Obsidian mirrors into popouts) or the document an element lives in. Judge each hit by what the code means, not by the rule's suggestion.
 
+### `prefer-instanceof` and `no-deprecated` cannot both pass
+
+With the `obsidian` 1.16 typings, `eslint-plugin-obsidianmd` 0.6.0's `prefer-instanceof` warns on a plain `instanceof DOMClass` and asks for `.instanceOf()`, while the typings mark `.instanceOf()` deprecated since 1.16.0, so the switch only trades the warning for `@typescript-eslint/no-deprecated`. Which one is right depends on `minAppVersion`: below 1.16, `instanceof` fails for a popout's nodes and `.instanceOf()` is the correct call; from 1.16, plain `instanceof` works across windows. Code that never sees a popout node (phone-only paths) is correct either way.
+
 ### `eslint --fix` coverage and per-rule scoping
 
 `--fix` autofixes a large share of `obsidianmd/*` warnings (112 of 142 in one dynamic-views pass). It is not safe to run repo-wide unscoped:
