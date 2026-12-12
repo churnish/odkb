@@ -307,7 +307,7 @@ Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) an
 | In `<script>` content or a hidden element inside a paragraph | Yes | `a <script>#x</script>` → `#x` |
 
 - **The comment's closer line belongs to its `html` section**: the cache files a multi-line `<!-- … -->` as one `html` section, closer line included, so text after `-->` there is never tag-indexed — while Read view shows it, as plain text.
-- **Indexing ignores visibility**: a tag inside `<span hidden>` or `<script>` in a paragraph is indexed although Read view shows none of it. For which lines open an HTML block, see `reading-view-inline-html.md`.
+- **Indexing ignores visibility**: a tag inside `<span hidden>` or `<script>` in a paragraph is indexed although Read view shows none of it. For which lines open an HTML block, see `read-view-inline-html.md`.
 - **The cache trails typing**: Obsidian re-indexes a note when its file is modified, which for an open note happens only once the editor's debounced save lands. A tag being typed is absent from `getFileCache()` until then, so code reacting to it at once must read it from the text. For the lag behind a vault write, see "The metadata cache lags the write" above.
 
 ## Tooltips have no public hide
