@@ -1,6 +1,6 @@
 ---
 title: Obsidian UI behavior
-description: How native Obsidian UI behaves at runtime — the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
+description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-02
 ---
@@ -11,6 +11,16 @@ How some of Obsidian's own UI behaves, observed and measured at runtime. Useful 
 ## Image lightbox
 
 Obsidian's own image viewer, opened by clicking an image in Read view.
+
+### Native interface's buttons over an overlay
+
+**Observed**: 2026-12-13, Obsidian 1.16.1 (installer 1.15.0), Android (Pixel 8a), Native interface on
+
+- **The buttons are native views**: with Native interface on (`has-native-chrome` on the body), the navbar, its + button and the view header's buttons are drawn outside the web page, over it, so no z-index covers them.
+- **The lightbox carries `data-covers-native-chrome="true"`**: the lightbox element is a direct child of `body` with that attribute, and while it is open the native buttons hide.
+- **Closing adds `is-closing` and keeps the attribute**: on close the lightbox gains `is-closing`, and leaves the page about 225ms later. The native buttons fade back once `is-closing` is added.
+- **Any direct body child with the attribute does the same**: a plugin overlay given the attribute hides the native buttons too, even when it is set after the overlay joins the page, and adding `is-closing` brings them back.
+- **The `lightbox` class does nothing for this**: an overlay carrying `lightbox` without the attribute leaves every native button showing, and a native button lying over the overlay's own controls takes their taps.
 
 ### Mouse drag panning
 
