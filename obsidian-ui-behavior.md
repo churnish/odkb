@@ -1,8 +1,8 @@
 ---
 title: Obsidian UI behavior
-description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
+description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, Native interface's command palette on iOS, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-02
+updated: 2026-12-14
 ---
 # Obsidian UI behavior
 
@@ -68,6 +68,14 @@ Precondition: the step case was measured only in a desktop popout, where the lig
 - **Tab leaves the lightbox**: it focuses its own container (`tabindex="-1"`) on open. Tab moves focus to the focusable controls behind it — the view header's buttons in the measured case — and further Tabs cycle through those, never returning to the lightbox, which stays open.
 - **Rings show under the dim**: nothing traps focus, so the control focused behind the lightbox draws its focus ring under the dimmed backdrop.
 - **Its keys work only while focus is inside it**: Escape, `=`/`-`, the arrow keys and Space act only while focus is in the lightbox container, which carries the `keydown` listener. Space closes it on `keyup`, not `keydown`.
+
+## Native interface's command palette
+
+**Observed**: 2026-12-13, Obsidian 1.16.1, iOS 27.2.1 (iPhone), Native interface on
+
+- **Its search field is native**: the palette's input is drawn outside the web page, so while it holds the keyboard `document.activeElement` is `body` and no page element takes focus.
+- **A command starts with the keyboard already up**: a command picked from the palette runs while the palette's keyboard is still showing, so whatever the command focuses meets a keyboard owned by native UI, not by the page.
+- **Compare like with like**: a command run from the palette and the same action started by a tap inside the page reach the page with different keyboard and focus states, so keyboard behavior measured one way says nothing about the other.
 
 ## Touch-synthesized mouse events
 
