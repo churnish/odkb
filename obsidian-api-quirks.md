@@ -89,7 +89,8 @@ A Markdown view in Read view keeps its editor rendered but hidden behind the pre
 **Observed**: 2026-12-14, Obsidian 1.16.1
 
 - **The sidebars are gone while it runs**: while `changeLayout()` rebuilds the layout, the sidebar splits are torn down: `workspace.leftSplit` is null, and `rootSplit` is momentarily unavailable.
-- **Code that reads them meanwhile throws**: a patched sidebar views button handler, or another plugin's layout autosave calling `getLayout()`, throws in that window, and the promise `changeLayout()` returned never settles. Nothing broken is saved, and an app restart restores the last layout.
+- **Code that reads them meanwhile throws**: a patched sidebar views button handler, or another plugin's layout autosave calling `getLayout()`, throws in that window.
+- **Only a throw inside the rebuild breaks it**: a sidebar views button handler runs inside the rebuild, so its throw rejects the promise `changeLayout()` returned and leaves the app blank, with no sidebars, until a restart. A plugin's autosave throws in its own call: the rebuild finishes and the promise settles (measured on the Pixel, 2026-12-14). Nothing broken is saved, and an app restart restores the last layout.
 - **Reorder sidebar tabs in place instead**:
   1. **Missing views**: `getLeftLeaf(false)` or `getRightLeaf(false)`, then `setViewState()`.
   2. **Order**: the undocumented `split.removeChild(leaf)`, then `split.insertChild(i, leaf)`, on the sidebar split (see `undocumented-obsidian-apis.md`).
