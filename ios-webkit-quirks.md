@@ -187,7 +187,7 @@ A memory kill leaves a `JetsamEvent-…ips` file under Settings → Privacy & Se
 
 A pattern that runs on every value a view draws must stay in JavaScriptCore's compiled regex code, or it slows down and starts failing on long input where V8 keeps working.
 
-- **Lookbehind is never compiled**: a pattern holding `(?<=…)` or `(?<!…)` runs in the interpreter. `jsc --dumpCompiledRegExpPatterns=true` prints `Can't JIT this regular expression` for it. Measured on a link-scanning pattern: about ten times slower on ordinary text, and matches dropped once a run of about 4,000 backslashes reached the lookbehind. Lookbehind also needs iOS 16.4 or later at all (see `obsidian-review-bot.md`).
+- **Lookbehind is never compiled**: a pattern holding `(?<=…)` or `(?<!…)` runs in the interpreter. `jsc --dumpCompiledRegExpPatterns=true` prints `Can't JIT this regular expression` for it. Measured on a link-scanning pattern: about ten times slower on ordinary text, and matches dropped once a run of about 4,000 backslashes reached the lookbehind. Lookbehind also needs iOS 16.4 or later at all (see `obsidian-review-scanner.md`).
 - **Unbounded repetition falls back on long input**: a `(?:…)*` group that consumes text one chunk per iteration leaves compiled code at about 12,000 iterations and loses every match at about 460,000. V8 throws `Maximum call stack size exceeded` at about 3.4 million. Bound the group (`{0,256}`) and let the outer `exec` loop resume where it stopped, which keeps the scan linear and the same in both engines.
 - **Check it with `jsc`**: `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc --dumpCompiledRegExpPatterns=true script.js` shows, per pattern, whether it compiled. Time the same pattern in Node as the V8 control.
 
@@ -205,4 +205,4 @@ A `:has()` whose argument gives WebKit no tag or class to filter on — `:has(> 
 - **Chromium does not pay it**: on Android the same stylesheets cost nothing measurable on element inserts, and the typing changes above measured 1–3% slower there, within noise.
 - **Precondition: one variant per page load**: benchmark each variant on a freshly loaded page. Running the slow stylesheet in a page inflated every variant measured after it in that page — cause unconfirmed, likely sticky `:has()` invalidation flags left on ancestors — so an A/B comparison must reload between variants.
 
-See `obsidian-review-bot.md` for the lint that flags every `:has()`.
+See `obsidian-review-scanner.md` for the lint that flags every `:has()`.

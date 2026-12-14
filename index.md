@@ -19,7 +19,7 @@ updated: 2026-12-14
 | `declarative-settings-api.md` | Building a settings tab with `getSettingDefinitions()` (Obsidian 1.13+): re-evaluation, `render` and `update()`, row matching, batching, search indexing, keyboard navigation. |
 | `android-chromium-quirks.md` | Using CSS environment variables, DOM timing, scroll, animations, `navigator.share` or `blob:` downloads in Android's WebView. |
 | `webkit-compositor-constraints.md` | Doing scroll-concurrent DOM work or touch gestures on iOS/iPadOS: momentum-killing APIs, `scrollTop` writes, double-rAF, layer promotion. |
-| `obsidian-review-bot.md` | Fixing bot-reported issues, answering CSS lint warnings, adding eslint-disable comments, or preparing a plugin review PR. |
+| `obsidian-review-scanner.md` | Fixing findings from Obsidian Community's review scanner, answering CSS lint warnings, adding eslint-disable comments, or submitting or releasing a plugin. |
 | `electron-css-quirks.md` | Writing nested `:has()`, `-webkit-line-clamp`, `hyphens: auto`, text-heavy `opacity` transitions, `.cm-line` `z-index`, `scrollTop` corrections, `calc-size()` rounding, or `invert()` filter transitions. |
 | `obsidian-css-specificity.md` | Overriding CSS on an Obsidian-owned element, removing `!important`, naming a plugin class, or relying on stylesheet load order. |
 | `read-view-inline-html.md` | Reproducing the text Read view shows for a line with inline HTML or an HTML block. |

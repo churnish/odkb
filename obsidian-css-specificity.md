@@ -108,9 +108,9 @@ The properties container from "The trap" takes (3): every `app.css` rule that sh
 
 **Limit**: a theme rule that sets the container's `display` directly, at higher specificity than the plugin rule, still shows it; only `!important` would beat that.
 
-## Interaction with the review bot
+## Interaction with the review scanner
 
-`eslint-plugin-obsidianmd`'s CSS lint flags every `!important` as a warning and suggests raising specificity instead. Warnings are advisory, not approval-blocking. Before keeping one, check whether the competing rule reads a variable (fix 3 above); where none does, keep the declaration with a comment naming the competing selector and its specificity. See `obsidian-review-bot.md`.
+The review scanner's CSS lint flags every `!important` as a warning and suggests raising specificity instead. Warnings do not block a submission. Before keeping one, check whether the competing rule reads a variable (fix 3 above); where none does, keep the declaration with a comment naming the competing selector and its specificity. See `obsidian-review-scanner.md`.
 
 ## A generic class name can collide with `app.css`
 
