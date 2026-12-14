@@ -25,4 +25,3 @@ updated: 2026-12-14
 | `read-view-inline-html.md` | Reproducing the text Read view shows for a line with inline HTML or an HTML block. |
 | `obsidian-ui-behavior.md` | Replicating native UI: Native interface's buttons under an overlay, its native menus and missing ribbon on phones, the image lightbox's gestures, `mobile-tap`, safe-area insets, Bases Cards' failed-cover retry, the 1.16 sidebar drawers, Canvas cards, link suggester rows, or editor line stacking and `contain: paint`. |
 | `templater-quirks.md` | Relying on Templater's trigger on new file creation, folder templates or Excluded folders, or moving or syncing files that hold Templater code into a vault where Templater runs. |
-| `obsidian-cli-quirks.md` | Running the Obsidian CLI (`obsidian`): placing `vault=`, moving files with `move`, or reading a value back from `eval code=`. |

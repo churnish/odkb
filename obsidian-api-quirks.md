@@ -317,7 +317,7 @@ Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) an
 - **Links are not rewritten**: links to the file keep the old path, so `[[Old name]]` stops resolving.
 - **Path-keyed data drops the file**: plugin data keyed by path loses the file as it would on a delete, and plugins that act on new files treat it as new (see `templater-quirks.md`).
 - **A synced move arrives the same way**: a move made inside Obsidian on one device reaches another device through a file sync service (iCloud Drive, Syncthing) as new files there.
-- **Move through `renameFile` to keep links**: `app.fileManager.renameFile(file, newPath)` rewrites links to the file when "Automatically update internal links" is on. The Obsidian CLI's `move` goes through it (see `obsidian-cli-quirks.md`).
+- **Move through `renameFile` to keep links**: `app.fileManager.renameFile(file, newPath)` rewrites links to the file when "Automatically update internal links" is on. The Obsidian CLI's `move` goes through it.
 
 ### A case-only rename fails on Android shared storage
 
