@@ -12,7 +12,7 @@ updated: 2026-12-14
 | Doc | Read before |
 |---|---|
 | `undocumented-obsidian-apis.md` | Using an undocumented Obsidian property or method: Bases internals, the history stack and back press, `app.dragManager`, `computeMetadataAsync`, `app.metadataTypeManager`, `app.mobileNavbar`, `requestUrl` logging, `obsidian://` decoding. |
-| `ios-webkit-quirks.md` | Touching content-visibility, `IntersectionObserver`, scroll-state container queries, `-webkit-line-clamp` beside a float, touch on `position: fixed`, long-press image drag, click synthesis, iPad `any-hover`, or iOS `requestUrl`. |
+| `ios-webkit-quirks.md` | Touching content-visibility, `IntersectionObserver`, scroll-state container queries, `-webkit-line-clamp` beside a float, touch on `position: fixed`, long-press image drag, click synthesis, iPad `any-hover`, iOS `requestUrl`, or a regular expression that runs on every drawn value. |
 | `electron-popout-quirks.md` | Running `document`, `window`, observers, `requestAnimationFrame`, `instanceof`, `createEl`, `new Image()` or `fonts.ready` in code that may run in a popout window. |
 | `image-loading-quirks.md` | Swapping, clearing or prefetching an `img` source or `background-image`, reading `naturalWidth`/`complete`, or setting `decoding` / `img.decode()`. |
 | `obsidian-api-quirks.md` | Using `vault.process()`/`modify()`, `Notice`, `openFile`, the metadata cache after a write, Bases `config.get()`/`set()` and view options, plugin reload, `rename` ordering, `AbstractInputSuggest`, or any file I/O that races Obsidian's debounced writes. |

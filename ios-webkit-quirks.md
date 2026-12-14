@@ -2,7 +2,7 @@
 title: iOS WebKit quirks
 description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), a -webkit-line-clamp stray ellipsis beside a float, compositor layer shifts, touch hit-testing, long-press image drag, and click synthesis — plus hover media queries on iPad and the native requestUrl transport.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-02
+updated: 2026-12-14
 ---
 # iOS WebKit quirks
 
@@ -180,3 +180,13 @@ On desktop, `requestUrl` is an IPC call to Electron's main process instead — s
 ### Telling a memory kill from a crash
 
 A memory kill leaves a `JetsamEvent-…ips` file under Settings → Privacy & Security → Analytics & Improvements → Analytics Data, naming the killed process. A genuine crash leaves a report named after the app instead.
+
+## Regular expressions: lookbehind and long repetitions leave the JIT
+
+**Observed**: 2026-12-12, JavaScriptCore of macOS 27.2 (`jsc`, the engine WKWebView runs)
+
+A pattern that runs on every value a view draws must stay in JavaScriptCore's compiled regex code, or it slows down and starts failing on long input where V8 keeps working.
+
+- **Lookbehind is never compiled**: a pattern holding `(?<=…)` or `(?<!…)` runs in the interpreter. `jsc --dumpCompiledRegExpPatterns=true` prints `Can't JIT this regular expression` for it. Measured on a link-scanning pattern: about ten times slower on ordinary text, and matches dropped once a run of about 4,000 backslashes reached the lookbehind. Lookbehind also needs iOS 16.4 or later at all (see `obsidian-review-bot.md`).
+- **Unbounded repetition falls back on long input**: a `(?:…)*` group that consumes text one chunk per iteration leaves compiled code at about 12,000 iterations and loses every match at about 460,000. V8 throws `Maximum call stack size exceeded` at about 3.4 million. Bound the group (`{0,256}`) and let the outer `exec` loop resume where it stopped, which keeps the scan linear and the same in both engines.
+- **Check it with `jsc`**: `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc --dumpCompiledRegExpPatterns=true script.js` shows, per pattern, whether it compiled. Time the same pattern in Node as the V8 control.
