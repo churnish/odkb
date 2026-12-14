@@ -2,7 +2,7 @@
 title: Declarative settings API quirks
 description: Runtime behavior of Obsidian 1.13's getSettingDefinitions() API that the official docs don't state. Covers definition caching, when render callbacks re-run, the keys that match rows across renders, refresh semantics, the re-render skip that applies only to focused control rows, which definitions without a control render, where `disabled` applies, row reuse, the row-batching rule that decides every box boundary, where a row's icon renders, search indexing, which rows keyboard navigation stops at and how a text-only row stays out of it, and a name collision that blanks the settings pane.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-01
+updated: 2026-12-14
 ---
 # Declarative settings API quirks
 
@@ -130,7 +130,7 @@ Reaching for `render` instead — to get an `onChange` — is the wrong trade: i
 
 **Observed**: 2026-10-15, Obsidian 1.14.4
 
-The 1.13.6 changelog adds `SettingDefinitionBase#disabled`. Obsidian applies `disabled` on any definition that has the key, falls back to `control.disabled` only when the key is absent, and applies the value, or the predicate's result, as `setting.setDisabled()` would after every render and on every `refreshDomState()`.
+The 1.13.6 changelog adds `SettingDefinitionBase#disabled`. On a definition that has the key, `disabled` decides whether the row is disabled; `control.disabled` takes effect only when the key is absent. The value, or the predicate's result, takes effect as `setting.setDisabled()` would, after every render and on every `refreshDomState()`.
 
 - **A `render` row disables like any other**: `disabled: true` adds `is-disabled` to the row and disables the buttons its callback added with `setting.addButton()`, and a predicate re-applies on `refreshDomState()`.
 - **The definition's `disabled` beats the control's**: a control row with `disabled: true` and `control.disabled: false` renders disabled.

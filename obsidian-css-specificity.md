@@ -1,8 +1,8 @@
 ---
 title: Obsidian CSS specificity
-description: How Obsidian's app.css uses high-specificity stateful selectors that plugin overrides cannot beat, how to identify the winning rule at runtime, overriding the variable a winning rule reads, when !important is still the answer, and generic class names that app.css already styles.
+description: How Obsidian's app.css uses high-specificity stateful selectors that plugin overrides cannot beat, how to identify the winning rule at runtime, overriding the variable a winning rule reads, when !important is still the answer, generic class names that app.css already styles, and the stylesheet load order that settles same-specificity ties.
 author: 🤖 Generated with Claude Code
-updated: 2026-10-18
+updated: 2026-12-14
 ---
 # Obsidian CSS specificity
 
@@ -123,5 +123,10 @@ Not a specificity loss: a plugin element picks up an unrelated `app.css` rule be
 ## Related
 
 - **Verify per element, not per rule.** Bulk computed-style diffs over a settings pane will not cover editor chrome (`.metadata-container`, `.cm-editor` descendants). Check those separately; a specificity loss confined to the editor is invisible in a settings-only sweep.
-- **Same-specificity ties depend on load order**, which a *theme* can win. Where the property matters (hiding something), prefer an outright specificity win over a tie, even when the tie currently works.
+- **Same-specificity ties depend on load order**, which a *theme* can win. Where the property matters (hiding something), prefer an outright specificity win over a tie, even when the tie currently works. The `<style>` elements in `<head>` come in this order (observed 2026-12-14, Obsidian 1.16.1):
+  1. **Every plugin's `styles.css`**, before all CSS snippets — also with a lazy-loading plugin manager active.
+  2. **CSS snippets**, in file-name order.
+  3. **Style elements plugins inject at runtime**, after the snippets.
+
+  So a snippet wins a specificity tie against a plugin's `styles.css`, but loses one against a plugin's runtime-injected styles.
 - See `electron-css-quirks.md` for Blink-level rendering bugs, which are a separate layer from stylesheet cascade.

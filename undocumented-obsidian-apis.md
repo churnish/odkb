@@ -2,7 +2,7 @@
 title: Undocumented Obsidian APIs
 description: Useful undocumented properties and methods discovered through runtime inspection.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-03
+updated: 2026-12-14
 ---
 # Undocumented Obsidian APIs
 
@@ -23,6 +23,22 @@ For comprehensive type definitions of Obsidian's internal APIs, search `dist/typ
 - **Only Markdown files lose their extension**: it strips `.md` from a Markdown file's path; any other file keeps its extension.
 - **Never decode a second time**: `URLSearchParams.get('file')` already decodes the path once. A second `decodeURIComponent` throws `URIError` on a literal `%` in a file name, and turns a name's own `%20` into a space.
 - **Resolving the file back**: try the path plus `.md` first, then the path as given.
+
+### `app.customCss` (CSS snippets)
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+- **`enabledSnippets`**: a `Set` of the enabled snippets' names, without `.css`.
+- **`requestLoadSnippets()`**: re-reads the snippets folder and re-applies the snippets.
+- **`setCssEnabledStatus(name, enabled)`**: updates the in-memory set and saves `appearance.json`.
+- **An outside edit to `appearance.json` is not reloaded**: the in-memory set was unchanged 4 s after the edit, and the next appearance change made in the running app saves its in-memory list over it.
+- **Renaming an enabled snippet's file rewrites nothing**: Obsidian does not update `appearance.json` for the new name. To rename an enabled snippet in a running app, rename the file, then:
+
+```js
+await app.customCss.requestLoadSnippets();
+app.customCss.setCssEnabledStatus(oldName, false);
+app.customCss.setCssEnabledStatus(newName, true);
+```
 
 ## Bases query controller
 
@@ -72,11 +88,11 @@ Measured on macOS desktop after a real plugin reload:
 `controller.query.formulas` maps each formula's name to an object holding its source in `text` and its parsed form in `formula`, with `getValue(entry)`, `test(entry)` and `toString()` (which returns `text`).
 
 - **Shared by every view**: a view's `config.query` is identity-equal to `controller.query`, so `view.config.query.formulas` reaches the base's formulas from inside a plugin view.
-- **An edit replaces the object**: `query.setFormulas(formulas)` assigns the new object, then calls `query.save()`, which hands the query to the controller's save function. The view then gets `onDataUpdated()` with the new results in `entry.getValue('formula.<name>')`.
+- **An edit replaces the object**: `query.setFormulas(formulas)` makes the new object `query.formulas` and saves the query, as `query.save()` does. The view then gets `onDataUpdated()` with the new results in `entry.getValue('formula.<name>')`.
 - **No file changes**: a formula edit moves no note's `stat.mtime`. A view that detects changes by mtime alone keeps showing the old results until something else forces a render — compare `text` across updates to catch it.
 - **Results are cached per entry**: an entry caches each formula's result on first `getValue()`, so `now()` is frozen for that entry object's lifetime. Bases builds new entry objects only when it re-runs the query — a filter or formula edit, or `controller.updateCurrentFile()` — or for a note that changed. Comparing a view's previous entry with the new one for the same path, with `Value.equals()`, is therefore exactly the set of results a native view would redraw differently.
 - **`this` re-runs the whole query**: an unpinned, unlinked standalone base calls `controller.updateCurrentFile()` on every `file-open` in the workspace, which re-runs the query and replaces every entry, whether or not any formula reads `this`.
-- **`Value.equals(a, b)` is deep**: identity, then same class, then the class's own `equals()` — element-wise for lists, key-wise for objects, by time for dates, by target for links and files, by message for errors. `Value` is exported at runtime, so a plugin can call it.
+- **`Value.equals(a, b)` is deep**: the same object is equal to itself, values of different classes are never equal, and values of one class compare as that class's own `equals()` does — element-wise for lists, key-wise for objects, by time for dates, by target for links and files, by message for errors. `Value` is exported at runtime, so a plugin can call it.
 - **Building a formula**: the class is not exported, but `new (query.formulas.<name>.constructor)(text)` parses a new one, so a probe can replay an edit: `query.setFormulas({ ...query.formulas, x: new Ctor('"new"') })`.
 
 ## Bases view settings menu (`viewMenu`)
@@ -105,7 +121,7 @@ Vanilla Bases uses `dragLink` for card drags (producing a link ghost), not `drag
 
 ```ts
 // Card drag — matches vanilla Bases ghost icon
-const dragData = app.dragManager.dragLink(e, card.path, '');
+const dragData = app.dragManager.dragLink(e, file.path, '');
 app.dragManager.onDragStart(e, dragData);
 ```
 
@@ -317,7 +333,7 @@ ipc.send = function (channel, id, request, ...rest) {
 
 ### The global `activeWindow` pin
 
-Some API methods — `PopoverSuggest.open()` above among them — read the global `activeWindow` internally to decide which window's own state (a history stack, a scope) they operate on, rather than accepting a window as an argument. A plugin that needs the operation to target a SPECIFIC window regardless of which window is actually focused when the call happens can bracket it: write `window.activeWindow = <target window>` immediately before the call, and restore the previous value in a `finally` block immediately after, so the override never outlives the single call it exists for. Use the property form, `window.activeWindow = …`: a bare `activeWindow = …` trips ESLint's `no-global-assign`, and in strict-mode code it throws a `ReferenceError` wherever the global is not defined, a jsdom test run among them.
+Some API methods — `PopoverSuggest.open()` above among them — act on the state of whichever window the global `activeWindow` names at the time of the call — its history stack, its scope — rather than accepting a window as an argument. A plugin that needs the operation to target a SPECIFIC window regardless of which window is actually focused when the call happens can bracket it: write `window.activeWindow = <target window>` immediately before the call, and restore the previous value in a `finally` block immediately after, so the override never outlives the single call it exists for. Use the property form, `window.activeWindow = …`: a bare `activeWindow = …` trips ESLint's `no-global-assign`, and in strict-mode code it throws a `ReferenceError` wherever the global is not defined, a jsdom test run among them.
 
 ## Workspace
 
@@ -338,3 +354,15 @@ Setting `data-ignore-swipe` on a DOM element prevents Obsidian's mobile touch ge
 **Use case**: Preventing ALL Obsidian touch gesture interference with custom touch interactions (drag handles, resize dividers, swipeable cards, image viewer pan/pinch).
 
 Observed in Obsidian 1.8.9. Pull-to-action blocking and the capture-phase listeners confirmed through CDP diagnostics in 1.8+.
+
+### `leaf.rebuildView()`
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+Rebuilds a leaf's view in place, re-rendering what it shows. It is the way to apply a newly registered Markdown post-processor to Canvas leaves and to Live Preview leaves that show embedded notes, at the cost of some scroll offset — see "Markdown post-processors" in `obsidian-api-quirks.md`.
+
+### Split `insertChild` / `removeChild`
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+A workspace split's `removeChild(leaf)` followed by `insertChild(index, leaf)` moves a leaf to another position in it; on a sidebar split, this reorders its tabs in place. See "`workspace.changeLayout()` on mobile" in `obsidian-api-quirks.md` for why to prefer it over rebuilding the layout.

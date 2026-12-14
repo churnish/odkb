@@ -2,7 +2,7 @@
 title: Obsidian review bot
 description: Obsidian review bot behaviors, workarounds, and common issue solutions.
 author: 🤖 Generated with Claude Code
-updated: 2026-10-21
+updated: 2026-12-14
 ---
 # Obsidian review bot
 
@@ -57,7 +57,7 @@ With the `obsidian` 1.16 typings, `eslint-plugin-obsidianmd` 0.6.0's `prefer-ins
 
 ### `eslint --fix` coverage and per-rule scoping
 
-`--fix` autofixes a large share of `obsidianmd/*` warnings (112 of 142 in one dynamic-views pass). It is not safe to run repo-wide unscoped:
+`--fix` autofixes a large share of `obsidianmd/*` warnings (112 of 142 in one plugin's pass). It is not safe to run repo-wide unscoped:
 
 - Fixes for multiple rules land at once, so unrelated files in a dirty tree get rewritten.
 - `no-global-this` autofixes are crude — it strips `as typeof globalThis` casts and rewrites `Window & typeof globalThis` to `Window & typeof window`, which compiles but reads badly.
@@ -111,4 +111,4 @@ The CSS lint reports both as warnings, which are advisory, not approval-blocking
   - **A state the script already knows**: when the plugin's own code adds or removes what the `:has()` tests, set a class or attribute there instead — an attribute on a list's rows container kept only while the list has entry rows, for one.
   - **`display: contents`**: when the `:has()` only draws a hidden element's text elsewhere, give the element `display: contents` instead. It has no box, so a check for shown elements skips it, while its children render in its place as real text; see `declarative-settings-api.md`.
   - A `:has()` nested inside another `:has()` is discarded by Electron outright; see `electron-css-quirks.md`.
-- **Local check**: the five TS plugins flag every `:has()` locally through `@eslint/css`'s `css/selector-complexity` rule (`disallowPseudoClasses: ['has']`), as a warning to match the directory. `@eslint/css` cannot parse SCSS, so `dynamic-views` lints its compiled, untracked `styles.css`: run `npm run css` before `eslint .`, or there is no CSS to lint.
+- **Local check**: a local `@eslint/css` rule flags every `:has()` — `css/selector-complexity` with `disallowPseudoClasses: ['has']`, as a warning to match the directory. `@eslint/css` cannot parse SCSS, so a plugin written in SCSS that keeps its compiled `styles.css` untracked lints that compiled file: compile the SCSS (`npm run css`, say) before `eslint .`, or there is no CSS to lint.

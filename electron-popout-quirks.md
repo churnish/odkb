@@ -2,7 +2,7 @@
 title: Electron popout window quirks
 description: Platform-specific quirks when running plugin code in Electron popout (BrowserWindow) windows — observers, animation frames, hit-testing, `instanceof` across windows, element creation, image downloads, cleared image sources and a closed popout's `fonts.ready`.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-02
+updated: 2026-12-14
 ---
 # Electron popout window quirks
 
@@ -88,6 +88,8 @@ new win.ResizeObserver(callback).observe(popoutElement);
 
 Diagnostic: `ownerDocument.defaultView.ResizeObserver !== window.ResizeObserver` → `true` in popouts.
 
+**`MutationObserver` differs**: one created in the main window's context did fire for nodes added in a popout (observed 2026-12-14, Electron 43.8.4), unlike `ResizeObserver` and `IntersectionObserver`.
+
 ## `requestAnimationFrame` IDs are per-window
 
 `cancelAnimationFrame(id)` must be called on the same window where `requestAnimationFrame(cb)` was called — RAF IDs are scoped to the window that issued them. Canceling an ID on a different window is a silent no-op.
@@ -155,14 +157,14 @@ function getAllDocuments(): Document[] {
 
 **Observed**: 2026-04-14, Obsidian 1.12.7
 
-## renderHash must be invalidated on document change
+## A cached render hash must be invalidated on document change
 
-When a view moves between windows, `handleDocumentChange` tears down observers, but the underlying data hasn't changed. If the render pipeline uses a hash-based early return to skip redundant re-renders, the hash must be invalidated — otherwise the pipeline hits the early return, skipping observer re-creation in the new window context. CSS Grid views survive because they auto-reflow without JS; absolutely-positioned views (masonry) require explicit observer-driven layout.
+When a view moves between windows, its document-change handler tears down observers, but the underlying data hasn't changed. If the render pipeline uses a hash-based early return to skip redundant re-renders, the cached render hash must be invalidated — otherwise the pipeline hits the early return, skipping observer re-creation in the new window context. CSS Grid views survive because they auto-reflow without JS; absolutely-positioned views (masonry) require explicit observer-driven layout.
 
 ```ts
-// In handleDocumentChange:
+// In the view's document-change handler:
 this.teardownObservers();
-this.renderState.lastRenderHash = ''; // Force pipeline to fall through
+this.cachedRenderHash = ''; // Force the pipeline past its early return
 ```
 
 ## No re-hit-test after overlay removal
@@ -224,7 +226,7 @@ However, module-scope `document.body` (main window) remains the canonical source
 const hasSettingClass = document.body.classList.contains('my-plugin-setting');
 
 // Right: creates node in correct document context
-const textNode = cardEl.ownerDocument.createTextNode(title);
+const textNode = itemEl.ownerDocument.createTextNode(title);
 ```
 
 **Observed**: 2026-03-12, Obsidian 1.8.9, Style Settings 1.0.9

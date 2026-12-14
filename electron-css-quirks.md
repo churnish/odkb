@@ -2,7 +2,7 @@
 title: Electron CSS quirks
 description: Blink/Electron CSS rendering quirks affecting selectors, text truncation, overflow clipping, container queries, GPU compositing, scroll anchoring, sub-pixel scroll offsets, and `filter` transitions from `none`.
 author: 🤖 Generated with Claude Code
-updated: 2026-09-29
+updated: 2026-12-14
 ---
 # Electron CSS quirks
 
@@ -14,11 +14,11 @@ updated: 2026-09-29
 
 ### What works
 
-| Pattern                     | Example                            | Status |
-| --------------------------- | ---------------------------------- | ------ |
-| Simple `:has()`             | `.card-body:has(> .card-previews)` | Works  |
-| `:not(:has())` at top level | `.property:not(:has(.label))`      | Works  |
-| `:has(:is())`               | `.card-body:has(:is(.a, .b))`      | Works  |
+| Pattern                     | Example                         | Status |
+| --------------------------- | ------------------------------- | ------ |
+| Simple `:has()`             | `.item-body:has(> .item-media)` | Works  |
+| `:not(:has())` at top level | `.property:not(:has(.label))`   | Works  |
+| `:has(:is())`               | `.item-body:has(:is(.a, .b))`   | Works  |
 
 ### What breaks
 
@@ -34,10 +34,8 @@ Replace nested `:has()` with adjacent sibling combinator `+` plus a simple `:has
 **Before** (broken):
 
 ```scss
-.card-body:has(
-    > .card-previews:not(:has(> .card-thumbnail-placeholder:only-child))
-  )
-  > .card-properties-bottom {
+.item-body:has(> .item-media:not(:has(> .placeholder:only-child)))
+  > .item-properties {
   padding-top: var(--size-4-2);
 }
 ```
@@ -46,14 +44,12 @@ Replace nested `:has()` with adjacent sibling combinator `+` plus a simple `:has
 
 ```scss
 // Positive match via adjacent sibling — no :has() needed
-.card-body > .card-previews + .card-properties-bottom {
+.item-body > .item-media + .item-properties {
   padding-top: var(--size-4-2);
 }
 
 // Override for the excluded case — simple :has(), not nested
-.card-body
-  > .card-previews:has(> .card-thumbnail-placeholder:only-child)
-  + .card-properties-bottom {
+.item-body > .item-media:has(> .placeholder:only-child) + .item-properties {
   padding-top: 0;
 }
 ```
@@ -74,7 +70,7 @@ A binary-search approach was prototyped and confirmed working:
 
 **Rejected because the tradeoffs outweigh the cosmetic benefit:**
 
-- ~10 forced layout reflows per card (setting `textContent` then reading `scrollHeight` in a loop)
+- ~10 forced layout reflows per item (setting `textContent` then reading `scrollHeight` in a loop)
 - Reimplements browser truncation in JS — fights the platform instead of using it
 - Mutates DOM outside the normal render pipeline
 - Doesn't survive container resize without re-render
@@ -83,7 +79,7 @@ A binary-search approach was prototyped and confirmed working:
 
 **Discovered**: 2026-03-03 on Electron 39.5.
 
-After a drag operation ends, Chromium does **not** re-hit-test the element under the pointer. The dragged element retains `:hover` state until the next mouse move event. This causes visible artifacts when hover styles include transitions — e.g., a card background-color transition animates back over ~1s after drop.
+After a drag operation ends, Chromium does **not** re-hit-test the element under the pointer. The dragged element retains `:hover` state until the next mouse move event. This causes visible artifacts when hover styles include transitions — e.g., an item's background-color transition animates back over ~1s after drop.
 
 This is a longstanding Chromium behavior, not Electron-specific.
 
@@ -93,12 +89,12 @@ Gate visible hover effects behind a JS-managed class rather than pure `:hover`. 
 
 ```scss
 // Wrong: visible artifact from stuck :hover
-.card:hover {
+.item:hover {
   background: var(--hover-bg);
 }
 
 // Right: class is removed in dragend, so stuck :hover is invisible
-.card.interact {
+.item.interact {
   background: var(--hover-bg);
 }
 ```
@@ -111,7 +107,7 @@ Gate visible hover effects behind a JS-managed class rather than pure `:hover`. 
 
 ### Impact
 
-Masonry's container used `overflow-x: visible; overflow-y: clip` so that cards could extend horizontally (e.g., sticky header borders with negative margins) while clipping vertical scroll overflow. Adding hover transforms (scale, translate) on edge-row cards caused them to be clipped at the container boundary because the clip margin wasn't applied.
+A layout container used `overflow-x: visible; overflow-y: clip` so that its items could extend horizontally (e.g., sticky header borders with negative margins) while clipping vertical scroll overflow. Adding hover transforms (scale, translate) on items in the edge rows caused them to be clipped at the container boundary because the clip margin wasn't applied.
 
 ### Fix
 
@@ -119,14 +115,14 @@ Switch to the shorthand `overflow: clip` + `overflow-clip-margin: <value>`. The 
 
 ```scss
 // Broken: clip margin ignored
-.masonry-container {
+.layout-container {
   overflow-x: visible;
   overflow-y: clip;
   overflow-clip-margin: var(--bases-view-padding); // silently ignored
 }
 
 // Working: shorthand enables clip margin
-.masonry-container {
+.layout-container {
   overflow: clip;
   overflow-clip-margin: var(--bases-view-padding); // applied to both axes
 }
@@ -140,7 +136,7 @@ CSS `@container scroll-state(stuck: top)` container queries can only style **des
 
 ### Impact
 
-Sticky group headings need elevated `z-index` when stuck (to paint above hovered cards with `z-index: 11`). A pure CSS approach using `container-type: scroll-state` on the heading and `@container scroll-state(stuck: top)` to set `z-index: 20` on child elements (`.bases-group-collapse-region`, `.bases-group-count`) was attempted. However, child `z-index` inside a flex container creates per-child stacking contexts — these cannot compete with cards in the parent grid stacking context. Only `z-index` on the heading element itself works, which `@container` cannot target.
+Sticky group headings need elevated `z-index` when stuck (to paint above hovered items with `z-index: 11`). A pure CSS approach using `container-type: scroll-state` on the heading and `@container scroll-state(stuck: top)` to set `z-index: 20` on child elements (`.bases-group-collapse-region`, `.bases-group-count`) was attempted. However, child `z-index` inside a flex container creates per-child stacking contexts — these cannot compete with items in the parent grid stacking context. Only `z-index` on the heading element itself works, which `@container` cannot target.
 
 ### Fix
 
@@ -152,34 +148,34 @@ JS `IntersectionObserver` + zero-height sentinel approach. A sentinel div at eac
 
 When an element has an active `opacity` transition (even a brief 70ms one), the browser promotes it to a GPU compositing layer. Compositing layers use grayscale antialiasing instead of subpixel, making text appear blurred for the transition duration. This is most visible on the first paint of text-heavy elements.
 
-The problem compounds when many invisible elements stack at the same position. Even with `opacity: 0` (no visible output), the browser still *paints* each element into its compositing layer. With 170+ masonry cards stacked at `(0,0)` before positioning, the compositor overhead from painting transparent layers affected text rendering of nearby visible elements.
+The problem compounds when many invisible elements stack at the same position. Even with `opacity: 0` (no visible output), the browser still *paints* each element into its compositing layer. With 170+ absolutely positioned items stacked at `(0,0)` before positioning, the compositor overhead from painting transparent layers affected text rendering of nearby visible elements.
 
 ### Fix
 
-1. **Remove `opacity` from `transition` shorthand** — use CSS `@keyframes` animation for intentional fades instead. Animations override transitions in the cascade, so a `card-fade-in` animation plays correctly even without opacity in the transition list.
+1. **Remove `opacity` from `transition` shorthand** — use CSS `@keyframes` animation for intentional fades instead. Animations override transitions in the cascade, so an `item-fade-in` animation plays correctly even without opacity in the transition list.
 2. **Add `visibility: hidden` to invisible elements** — unlike `opacity: 0` (paints but transparent), `visibility: hidden` prevents painting entirely. Safe for measurement — `offsetHeight` works correctly, unlike `display: none`.
 
 ```scss
 // Wrong: opacity transition triggers GPU compositing on every state change
-.card.positioned {
+.item.positioned {
   transition: opacity 70ms ease, top 200ms ease, left 200ms ease;
 }
 
 // Right: no opacity in transition, use animation for intentional fade
-.card.positioned {
+.item.positioned {
   transition: top 200ms ease, left 200ms ease;
 }
-.card.card-fade-in {
-  animation: cardFadeIn 300ms ease-out;
+.item.item-fade-in {
+  animation: itemFadeIn 300ms ease-out;
 }
 
-// Wrong: invisible cards still painted into compositor layers
-.card:not(.positioned) {
+// Wrong: invisible items still painted into compositor layers
+.item:not(.positioned) {
   opacity: 0;
 }
 
 // Right: prevents painting entirely
-.card:not(.positioned) {
+.item:not(.positioned) {
   opacity: 0;
   visibility: hidden;
 }

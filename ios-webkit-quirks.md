@@ -1,6 +1,6 @@
 ---
 title: iOS WebKit quirks
-description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), a -webkit-line-clamp stray ellipsis beside a float, compositor layer shifts, touch hit-testing, long-press image drag, and click synthesis — plus hover media queries on iPad and the native requestUrl transport.
+description: Platform-specific bugs in iOS WebKit (WKWebView) affecting content-visibility, IntersectionObserver, CSS scroll-state(), a -webkit-line-clamp stray ellipsis beside a float, compositor layer shifts, touch hit-testing, long-press image drag, click synthesis, and the restyle cost of untyped :has() arguments on every DOM insert — plus hover media queries on iPad and the native requestUrl transport.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-14
 ---
@@ -22,7 +22,7 @@ Toggling `content-visibility: hidden` via IntersectionObserver causes an infinit
 
 **Root cause**: iOS WebKit reports intrinsic fallback height for off-screen elements with `content-visibility: auto` when read via `offsetHeight`/`getBoundingClientRect()`. A ResizeObserver feedback loop compounds the issue — height changes from `auto` kicking in trigger re-measurement with wrong values.
 
-**Fix**: Add `.masonry-measuring` class (which forces `content-visibility: visible !important`) around height reads in both the full layout and incremental (infinite scroll) layout paths.
+**Fix**: Add a `.measuring` class (which forces `content-visibility: visible !important`) around height reads in both the full layout and incremental (infinite scroll) layout paths.
 
 **Observed**: 2026-02-11, iOS.
 
@@ -56,9 +56,9 @@ Toggling `content-visibility: hidden` via IntersectionObserver causes an infinit
 
 Changing `opacity` on an `<a>` element inside a `position: absolute` container causes iOS WKWebView to momentarily shift the container horizontally before snapping back. The shift is visible to users but undetectable by JavaScript (`getBoundingClientRect()` reports no change) — it occurs at the compositor layer.
 
-**Trigger**: Obsidian's `a.mobile-tap { opacity: 0.5 }` rule (applied on touchstart, removed on touchend) on card title `<a>` elements inside masonry cards.
+**Trigger**: Obsidian's `a.mobile-tap { opacity: 0.5 }` rule (applied on touchstart, removed on touchend) on title links inside absolutely positioned items.
 
-**Fix**: Override with `.card-title a.mobile-tap { opacity: 1; filter: opacity(0.5); }` — `filter: opacity()` is visually identical but uses a different compositor pipeline that doesn't trigger the shift. Do NOT add `transition: filter` — animating the filter also triggers the same compositor shift.
+**Fix**: Override with `.item-title a.mobile-tap { opacity: 1; filter: opacity(0.5); }` — `filter: opacity()` is visually identical but uses a different compositor pipeline that doesn't trigger the shift. Do NOT add `transition: filter` — animating the filter also triggers the same compositor shift.
 
 **Observed**: 2026-02-21, iOS.
 
@@ -98,7 +98,7 @@ WebKit's long-press-to-drag affordance on `<img>` is a separate mechanism from H
 | `touch-action` on the image | That element's own default touch behaviour | None — neither `pan-y` nor `none` stopped `dragstart` |
 | `touch-action: none` on a container | Default touch behaviour over the container's own box | The only case the suppression was ever demonstrated for, and it does not reach descendants |
 
-**`draggable="false"` retargets, it does not cancel.** WebKit drops the image as the drag source and hands the press to the nearest draggable ancestor, which then lifts with its own payload. An image inside a draggable card therefore drags the card, and that retargeting is the fix for card images that previously lifted a bare image with nothing attached.
+**`draggable="false"` retargets, it does not cancel.** WebKit drops the image as the drag source and hands the press to the nearest draggable ancestor, which then lifts with its own payload. An image inside a draggable card therefore drags the card, and that retargeting is the fix for an image that would otherwise lift bare, with nothing attached.
 
 **`touch-action` is not inherited.** A rule on a container never lands on the image the finger is actually pressing, so every container-level `touch-action` written to suppress this missed the pressed element. The container demonstration below is therefore not evidence about the image.
 
@@ -118,7 +118,7 @@ WebKit's long-press-to-drag affordance on `<img>` is a separate mechanism from H
 
 WKWebView's compositor/scrolling thread maintains its own hit-test tree for touch routing that is **disconnected** from the main thread's hit-test tree (used by `elementFromPoint()` and synthesized clicks). A `position: fixed` element can pass `elementFromPoint()` checks on the main thread while the compositor routes the actual touch to a different element underneath.
 
-**Example**: `elementFromPoint(200, 20)` returns `.view-header-title` (inside a fixed header), but the actual `touchstart` event lands on `.masonry-container` (scroll content below). The compositor's stale hit-test tree doesn't reflect recent `classList` or style changes on fixed elements.
+**Example**: `elementFromPoint(200, 20)` returns `.view-header-title` (inside a fixed header), but the actual `touchstart` event lands on `.layout-container` (scroll content below). The compositor's stale hit-test tree doesn't reflect recent `classList` or style changes on fixed elements.
 
 **Implications**:
 - **`elementFromPoint()` is unreliable** for verifying touch reachability on iOS — it tests the main-thread tree, not the compositor tree.
@@ -133,7 +133,7 @@ WKWebView's compositor/scrolling thread maintains its own hit-test tree for touc
 
 Calling `preventDefault()` on a non-passive `touchstart` listener (even with `capture: true`) does **NOT** prevent WKWebView from synthesizing a compatibility click event. This contradicts the spec and Chromium behavior, where `preventDefault()` on `touchstart` suppresses the entire click sequence.
 
-**Trigger**: Touch a `position: fixed` element → JS handler calls `showBarsUI()` which changes layout → WKWebView synthesizes a click ~300ms later on the original touch target (now potentially repositioned or behind other content).
+**Trigger**: Touch a `position: fixed` element → a JS handler changes layout (showing hidden toolbars, say) → WKWebView synthesizes a click ~300ms later on the original touch target (now potentially repositioned or behind other content).
 
 **Workaround**: Use `preventDefault()` on `touchend` (not `touchstart`) via a non-passive listener — this reliably suppresses click synthesis on WKWebView. Alternatively, register a one-shot capture click listener that calls `stopPropagation()` + `preventDefault()` to eat the synthesized click.
 
@@ -190,3 +190,19 @@ A pattern that runs on every value a view draws must stay in JavaScriptCore's co
 - **Lookbehind is never compiled**: a pattern holding `(?<=…)` or `(?<!…)` runs in the interpreter. `jsc --dumpCompiledRegExpPatterns=true` prints `Can't JIT this regular expression` for it. Measured on a link-scanning pattern: about ten times slower on ordinary text, and matches dropped once a run of about 4,000 backslashes reached the lookbehind. Lookbehind also needs iOS 16.4 or later at all (see `obsidian-review-bot.md`).
 - **Unbounded repetition falls back on long input**: a `(?:…)*` group that consumes text one chunk per iteration leaves compiled code at about 12,000 iterations and loses every match at about 460,000. V8 throws `Maximum call stack size exceeded` at about 3.4 million. Bound the group (`{0,256}`) and let the outer `exec` loop resume where it stopped, which keeps the scan linear and the same in both engines.
 - **Check it with `jsc`**: `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc --dumpCompiledRegExpPatterns=true script.js` shows, per pattern, whether it compiled. Time the same pattern in Node as the V8 control.
+
+## A `:has()` with an untyped argument restyles the whole document on every insert
+
+**Observed**: 2026-12-14, iOS 27.2 (Simulator) and iOS 27 (iPhone), Obsidian 1.16.1; the Chromium control on Android (Obsidian's WebView, Chromium 159)
+
+A `:has()` whose argument gives WebKit no tag or class to filter on — `:has(> :not(img, br))`, or an argument built on `:not(:not(img) ~ *)` — makes WebKit test every inserted element against it, wherever in the document it is inserted. When such a `:has()` sits in a sibling relation off the rule's subject, WebKit re-checks the whole document on every DOM insert or remove anywhere.
+
+- **Cost per inserted element**: about 0.7 ms while nothing the rule matches is displayed, and 16–17 ms while matching content is displayed anywhere in the document — in a split view beside the one being edited, say. A lazy image loading into a matched element cost 37–67 ms.
+- **Narrowing the scope does not help**: an ancestor `:where()` prefix, `@scope`, or a `:where()` before each `:has(` left the per-insert cost unchanged (`@scope` about 8% slower). The scope only narrows which elements match during the re-check.
+- **Typing the argument can make it worse**: replacing the universal sibling argument with a typed one (`~ img`), limiting `~ *` to one tag, or splitting `:is(a, b)` into separate typed `:has()` arguments raised inserts of ordinary content blocks to over 100 ms. Typing a child argument with a `:where(p) >` prefix on its `:only-child` and `:nth-child(… of …)` options did help: an element insert went from 1.44 to 0.34 ms. Measure each change.
+- **Nesting under a `:has()` parent**: a nested rule with `&` after a combinator (`.a:has(.b) + & > p`), under a parent selector that contains `:has()`, expands `&` to an `:is()` of the whole parent selector, which WebKit re-checks on every DOM insert or remove: about 8 ms per insert and remove, against about 1.3 ms for the same rule written out at top level.
+- **The fix is render-time classes**: classes the code sets when it renders, in place of `:has()` tests on content, removed the cost. A block insert went from about 21 ms to 0.46 ms, a lazy image load from about 67 ms to 0.06 ms, and element inserts returned to baseline.
+- **Chromium does not pay it**: on Android the same stylesheets cost nothing measurable on element inserts, and the typing changes above measured 1–3% slower there, within noise.
+- **Precondition: one variant per page load**: benchmark each variant on a freshly loaded page. Running the slow stylesheet in a page inflated every variant measured after it in that page — cause unconfirmed, likely sticky `:has()` invalidation flags left on ancestors — so an A/B comparison must reload between variants.
+
+See `obsidian-review-bot.md` for the lint that flags every `:has()`.

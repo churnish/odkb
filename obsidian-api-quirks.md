@@ -1,8 +1,8 @@
 ---
 title: Obsidian API quirks
-description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Read view's stale hidden editor, background tabs and focus, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
+description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Read view's stale hidden editor, Markdown post-processor timing and re-rendering, background tabs and focus, `workspace.changeLayout()` on mobile, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
 author: 🤖 Generated with Claude Code
-updated: 2026-12-02
+updated: 2026-12-14
 ---
 # Obsidian API quirks
 
@@ -63,6 +63,16 @@ A Markdown view in Read view keeps its editor rendered but hidden behind the pre
 - **Read through `getViewData()`**: unless the code only runs in Source view or Edit view, read a Markdown view's text through `getViewData()`, not `editor.getValue()`.
 - **Write through the editor only while editing**: when `view.getMode()` is not `'source'`, write the file instead.
 
+## Markdown post-processors
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+- **One detached block per call**: a post-processor receives one block element per call — the block's wrapper, before it is attached to the page. `ctx.containerEl` is the section container, in Read view, embeds, hover popovers and Canvas alike.
+- **Image embeds finish a microtask later**: a local image embed gains its `image-embed` class and its `img` a microtask after the post-processor runs, so a post-processor that inspects embeds must defer the check (with `queueMicrotask`, say).
+- **Registering re-renders nothing already open**: the static `MarkdownPreviewRenderer.registerPostProcessor` fires no `post-processor-change` event (undocumented) and leaves every open view as it was rendered. To apply the processor to open views, call `previewMode.rerender(true)` on Read view leaves, and the undocumented `leaf.rebuildView()` (see `undocumented-obsidian-apis.md`) on Canvas leaves and on Live Preview leaves that show embedded notes.
+- **`rebuildView()` loses scroll offset**: on a Live Preview leaf with a tall embed it kept the top line, but lost about 158 px of scroll offset.
+- **A late sort order can miss a re-render**: a processor registered with a sort order after 0 did not run on a block that another plugin re-rendered in a popout once that plugin had finished loading late; one registered with sort order -1 did.
+
 ## Opening a note in a background tab
 
 **Observed**: 2026-10-15 to 2026-10-16, Obsidian 1.14.4 (desktop)
@@ -74,17 +84,30 @@ A Markdown view in Read view keeps its editor rendered but hidden behind the pre
 - **An unselected tab's editor takes a cursor, not focus**: `editor.focus()` there leaves focus where it was and does not select the tab, while `editor.setCursor()` there persists until the tab is shown.
 - **`editor.hasFocus()` reads the window too**: it reads `false` whenever the window itself lacks OS focus. Judge focus by `document.activeElement`.
 
-## Notice container stale cache
+## `workspace.changeLayout()` on mobile
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+- **The sidebars are gone while it runs**: while `changeLayout()` rebuilds the layout, the sidebar splits are torn down: `workspace.leftSplit` is null, and `rootSplit` is momentarily unavailable.
+- **Code that reads them meanwhile throws**: a patched sidebar views button handler, or another plugin's layout autosave calling `getLayout()`, throws in that window, and the promise `changeLayout()` returned never settles. Nothing broken is saved, and an app restart restores the last layout.
+- **Reorder sidebar tabs in place instead**:
+  1. **Missing views**: `getLeftLeaf(false)` or `getRightLeaf(false)`, then `setViewState()`.
+  2. **Order**: the undocumented `split.removeChild(leaf)`, then `split.insertChild(i, leaf)`, on the sidebar split (see `undocumented-obsidian-apis.md`).
+  3. **Extras**: `detach()`.
+  4. **Save**: `requestSaveLayout()`.
+- **Mobile keeps a layout file of its own**: phones and tablets save their layout to `.obsidian/workspace-mobile.json`, desktop to `.obsidian/workspace.json`.
+
+## A notice can land in a detached container
 
 > Observed in Obsidian **1.12.1**, installer 1.11.4.
 
-Obsidian caches the `.notice-container` DOM element in a `Map<Window, HTMLDivElement>` keyed by `activeWindow`. When the last notice in a container fades out, `Notice.hide()` detaches both the notice element and the empty container from the DOM — but does **not** remove the Map entry.
+A `Notice` appears in the `.notice-container` of the window that is `activeWindow` when it is created, and a window reuses the same container element for its later notices. When the last notice in a container fades out, the empty container leaves the DOM along with it.
 
-On the next `new Notice()`, the constructor finds the cached (but detached) container via `Map.get(activeWindow)`, appends the new notice to it, and never re-attaches the container to `document.body`. The notice is invisible.
+The next `new Notice()` in that window still lands in that same container, now detached, and the container is not put back into `document.body`. The notice is invisible.
 
 ### When it triggers
 
-This only affects notices created **after all previous notices have fully faded** (animation complete + detach). If notices overlap (a new one while another is still visible), the container stays in the DOM and the bug doesn't manifest.
+This only affects notices created **after all previous notices have fully faded** (fade-out finished and the container removed). If notices overlap (a new one while another is still visible), the container stays in the DOM and the bug doesn't manifest.
 
 ### Workaround
 
@@ -111,7 +134,7 @@ At runtime, `Value` subclasses store their raw data in an undocumented `.data` p
 
 ### Accessing raw data
 
-The plugin accesses `.data` via type assertion since it's not in the type definitions:
+Access `.data` through a type assertion, since it is not in the type definitions:
 
 ```typescript
 const value = entry.getValue("note.author") as { data?: unknown } | null;
@@ -272,11 +295,11 @@ Measured, with the `changed` events of `app.plugins` (see `undocumented-obsidian
 
 **Observed**: 2026-10-12 (Android) and 2026-10-15 (macOS desktop), Obsidian 1.14.4
 
-`app.fileManager.renameFile(file, newPath)` runs the rename inside a queued link update, and the vault's `rename` event fires in the middle of it:
+`app.fileManager.renameFile(file, newPath)` moves the file partway through the call, as one step of a link update, and the vault's `rename` event fires at that point:
 
-1. **Collects links first**: it waits until the metadata cache is clean, then walks every reference in the vault, recording where each resolves, so the wait before the rename grows with the vault.
-2. **Renames**: the adapter moves the file and the vault fires `rename`, so every `rename` handler runs here.
-3. **Rewrites links, then resolves**: only after updating the collected links does the promise resolve.
+1. **Waits before the move**: the file does not move until the metadata cache has finished indexing, and the wait before the move grows with the number of links in the vault.
+2. **Moves the file**: the file moves and the vault fires `rename`, so every `rename` handler runs here.
+3. **Rewrites links, then resolves**: links to the file are updated, and only then does the promise resolve.
 
 Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) and 111ms after it in a desktop vault; the promise resolved about 4–5ms after the event on both.
 

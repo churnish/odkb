@@ -1,6 +1,6 @@
 ---
 title: Obsidian UI behavior
-description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, Native interface's command palette on iOS, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets under mobile emulation, and Cards view's failed-cover retry.
+description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, Native interface's command palette on iOS, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets and Native interface under mobile emulation, Cards view's failed-cover retry, the 1.16 sidebar drawers, Canvas card classes, link suggester rows, and editor stacking and paint containment.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-14
 ---
@@ -109,9 +109,10 @@ A plugin control gets native press feedback by matching one of those selectors �
 **Observed**: 2026-09-24, Obsidian 1.14.2 (installer 1.14.2); the popout inset measured in Electron 43
 
 - **Variables over `env()`**: `app.css` declares `:root { --safe-area-inset-top|bottom|left|right: env(safe-area-inset-*) }`, and native styles read the variables.
-- **Mobile emulation fakes a notched phone**: `body.emulate-mobile` overrides them to 59px top, 34px bottom and 0 on both sides, so desktop emulation exercises safe-area layout without a device. `app.emulateMobile(true)` sets a local storage flag and reloads the window; `app.emulateMobile(false)` clears it and reloads.
+- **Mobile emulation fakes a notched phone**: `body.emulate-mobile` overrides them to 59px top, 34px bottom and 0 on both sides, so desktop emulation exercises safe-area layout without a device. `env(safe-area-inset-*)` itself still computes 0px on every side, so CSS that reads `env()` directly sees no insets under emulation (observed 2026-12-14, Obsidian 1.16.1). `app.emulateMobile(true)` sets a local storage flag and reloads the window; `app.emulateMobile(false)` clears it and reloads.
 - **Emulation on macOS reports iOS**: under emulation, `Platform.isMobile` is true, `Platform.isDesktop` and `Platform.hasPhysicalKeyboard` are false, and `Platform.isIosApp` takes the value of `Platform.isMacOS` — so on a Mac, code gated on `isIosApp` runs.
 - **Nothing zeroes them in popouts**: a popout body carrying `emulate-mobile` computes `--safe-area-inset-top` as 59px. Obsidian sets all four to `0` inline only on the body of a Markdown editor it hosts in an `iframe`.
+- **No Native interface under emulation**: emulation cannot produce Native interface — the body never carries `has-native-chrome` — so layout under Native interface needs a device (observed 2026-12-14, Obsidian 1.16.1).
 
 See `android-chromium-quirks.md` for Android, where `env()` resolves to `0px`.
 
@@ -127,3 +128,30 @@ Bases' Cards view has no retry for a cover that failed to load. It retries only 
 - **Chromium does not refetch on a same-value write**: re-setting a failed `background-image` to the same value fetches nothing, while going through `none` or another URL first fetches it again (see `image-loading-quirks.md`).
 
 So a card that scrolls out and back, and lands in an element that last showed another card, retries its picture. A card that stays on screen, or lands back in its own element, keeps the failure.
+
+## Sidebar drawers (Obsidian 1.16)
+
+**Observed**: 2026-12-14, Obsidian 1.16.1, under tablet emulation
+
+- **A new wrapper around the tab switcher**: the switcher sits in a new `.workspace-drawer-tab-bar`, so `.workspace-drawer-active-tab-container > .workspace-drawer-tab-options` matches nothing.
+- **Core views show no nav buttons**: core sidebar views moved their actions to a "…" button beside the switcher, so `.nav-buttons-container` rules reach only plugin views.
+- **Modal and sidebar backgrounds match**: on mobile, `--modal-background` equals `--mobile-sidebar-background`.
+
+## Canvas cards
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+A file card's content carries `.canvas-node-content.markdown-embed.is-loaded`. A text card never gets `is-loaded`.
+
+## Link suggester rows
+
+**Observed**: 2026-12-14, Obsidian 1.16.1
+
+A row for an unresolved link renders identically to a row for a file at the vault root: no note, flair or attribute sets one apart, so CSS cannot tell them apart.
+
+## Editor stacking and paint containment
+
+**Observed**: 2026-12-14, Obsidian 1.16.1, Electron 43.8.4
+
+- **`.cm-scroller` is the lines' stacking context**: it carries `z-index: 0`, so editor lines stack within it, and the secondary-selection layer sits at `z-index: -2`. For a `z-index` on `.cm-line` itself, see "`z-index: 0` on `.cm-line` breaks CM6 click-to-position" in `electron-css-quirks.md`.
+- **Non-editable lines clip their children**: a non-editable `.cm-line`, such as a horizontal rule's line, carries `contain: paint`, which clips children that overflow it. An `hr` with a 2px border inside a 1px-tall line box paints 1px, though its computed style reports 2px.
