@@ -1,6 +1,6 @@
 ---
 title: Obsidian UI behavior
-description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, Native interface's command palette on iOS, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets and Native interface under mobile emulation, Cards view's failed-cover retry, the 1.16 sidebar drawers, Canvas card classes, link suggester rows, and editor stacking and paint containment.
+description: How native Obsidian UI behaves at runtime — Native interface's buttons over the image lightbox and other overlays, Native interface's command palette on iOS, Native interface's menus and ribbon on phones, the image lightbox's drag panning, double-click zoom, touch gestures and swipe navigation, loading and focus, which mouse events count as touch-made, mobile press feedback, safe-area insets and Native interface under mobile emulation, Cards view's failed-cover retry, the 1.16 sidebar drawers, Canvas card classes, link suggester rows, and editor stacking and paint containment.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-14
 ---
@@ -76,6 +76,14 @@ Precondition: the step case was measured only in a desktop popout, where the lig
 - **Its search field is native**: the palette's input is drawn outside the web page, so while it holds the keyboard `document.activeElement` is `body` and no page element takes focus.
 - **A command starts with the keyboard already up**: a command picked from the palette runs while the palette's keyboard is still showing, so whatever the command focuses meets a keyboard owned by native UI, not by the page.
 - **Compare like with like**: a command run from the palette and the same action started by a tap inside the page reach the page with different keyboard and focus states, so keyboard behavior measured one way says nothing about the other.
+
+## Native interface on phones
+
+**Observed**: 2026-12-13 to 2026-12-14, Obsidian 1.16.1, Android (Pixel 8a) with Native interface on; tablet emulation on macOS
+
+- **Menus are native**: a `Menu` shows as a native menu and puts no `.menu` element in the page, so CSS aimed at `.menu` and DOM queries for menu items find nothing. Only non-native menus push onto the history stack (see "What pushes onto it" in `undocumented-obsidian-apis.md`).
+- **No ribbon**: the ribbon is not shown, so an action offered only as a ribbon icon cannot be reached there; give it a command too. Only on an iOS foldable does the native vertical bar carry the ribbon menu (not measured on one).
+- **Tablets keep the ribbon**: a tablet with Native interface on still shows the ribbon (reported on an iPad, not measured). Tablet emulation is no guide to it: under tablet emulation the ribbon was hidden, and emulation cannot produce Native interface (see "Safe-area insets and mobile emulation" below).
 
 ## Touch-synthesized mouse events
 

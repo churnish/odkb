@@ -1,6 +1,6 @@
 ---
 title: Obsidian API quirks
-description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Read view's stale hidden editor, Markdown post-processor timing and re-rendering, background tabs and focus, `workspace.changeLayout()` on mobile, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering and case-only renames, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
+description: Undocumented Obsidian API behaviors. Covers file write timing, race conditions, how an open note's view reloads after a vault write, Read view's stale hidden editor, Markdown post-processor timing and re-rendering, background tabs and focus, `workspace.changeLayout()` on mobile, Bases config quirks, Bases views built but never loaded, what a plugin reload leaves running, rename ordering, case-only renames and moves made outside Obsidian, which body tags the metadata cache indexes, tooltips and input suggest defaults, and workarounds.
 author: 🤖 Generated with Claude Code
 updated: 2026-12-14
 ---
@@ -88,7 +88,8 @@ A Markdown view in Read view keeps its editor rendered but hidden behind the pre
 
 **Observed**: 2026-12-14, Obsidian 1.16.1
 
-- **The sidebars are gone while it runs**: while `changeLayout()` rebuilds the layout, the sidebar splits are torn down: `workspace.leftSplit` is null, and `rootSplit` is momentarily unavailable.
+- **The sidebars are gone while it runs**: while `changeLayout()` rebuilds the layout, the sidebar splits are torn down: `workspace.leftSplit` and `workspace.rightSplit` are null, and `rootSplit` is momentarily unavailable.
+- **The left drawer is built before `leftSplit` points to it**: building the new left drawer calls its views button's `setOptions` while `workspace.leftSplit` is still null, so a wrapper on that button's prototype `setOptions` must not dereference `workspace.leftSplit`.
 - **Code that reads them meanwhile throws**: a patched sidebar views button handler, or another plugin's layout autosave calling `getLayout()`, throws in that window.
 - **Only a throw inside the rebuild breaks it**: a sidebar views button handler runs inside the rebuild, so its throw rejects the promise `changeLayout()` returned and leaves the app blank, with no sidebars, until a restart. A plugin's autosave throws in its own call: the rebuild finishes and the promise settles (measured on the Pixel, 2026-12-14). Nothing broken is saved, and an app restart restores the last layout.
 - **Reorder sidebar tabs in place instead**:
@@ -307,6 +308,16 @@ Measured: the event fired 53–73ms after the call on a Pixel 8a (GrapheneOS) an
 - **A `rename` handler runs before the caller continues**: code that awaits `renameFile` and then records the new path, to tell its own renames from the user's, records it too late for its own `rename` handler. Set any such marker before the call.
 - **A rename started inside that window resolves before it happens**: while one rename's link update is running, another `renameFile` call joins its batch and resolves at once. Measured on desktop: a `renameFile` called from a `rename` handler resolved 2ms before its own `rename` event, with the file still at its old path.
 - **The link prompt holds the promise open**: with "Automatically update internal links" off and links to rewrite, Obsidian asks first, and `renameFile` resolves only after the user answers.
+
+### A move made outside Obsidian is a delete plus a create
+
+**Observed**: 2026-12-13 to 2026-12-14, Obsidian 1.16.1
+
+- **Two events, no rename**: Obsidian reads a file moved or renamed outside it — a shell `mv`, a tool that renames on disk — as a delete of the old path and a create of the new one.
+- **Links are not rewritten**: links to the file keep the old path, so `[[Old name]]` stops resolving.
+- **Path-keyed data drops the file**: plugin data keyed by path loses the file as it would on a delete, and plugins that act on new files treat it as new (see `templater-quirks.md`).
+- **A synced move arrives the same way**: a move made inside Obsidian on one device reaches another device through a file sync service (iCloud Drive, Syncthing) as new files there.
+- **Move through `renameFile` to keep links**: `app.fileManager.renameFile(file, newPath)` rewrites links to the file when "Automatically update internal links" is on. The Obsidian CLI's `move` goes through it (see `obsidian-cli-quirks.md`).
 
 ### A case-only rename fails on Android shared storage
 

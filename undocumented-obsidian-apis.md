@@ -40,6 +40,17 @@ app.customCss.setCssEnabledStatus(oldName, false);
 app.customCss.setCssEnabledStatus(newName, true);
 ```
 
+## Backlinks component
+
+**Observed**: 2026-12-13 to 2026-12-14, Obsidian 1.16.1, desktop, Backlinks in document
+
+The Backlinks view (`view.backlink`) and Backlinks in document under a note (the Markdown view's `view.backlinks`) each hold a backlinks component. Its `backlinkDom` and `unlinkedDom` are the linked mentions and unlinked mentions lists.
+
+- **Three collapse flags**: the component keeps a collapse flag of its own, and each of the two lists keeps another; all three have a `setCollapseAll(value)`.
+- **The component's call does nothing when its flag already matches**: `component.setCollapseAll(value)` leaves both lists as they are when the component's flag equals `value`.
+- **Mod+click sets one list only**: a Mod+click on a result's fold arrow folds or unfolds every result in that list through the list's own `setCollapseAll`, and the component's flag stays as it was.
+- **The flags then disagree**: after such a Mod+click, later notes open with that list as its own flag says — expanded, say, while the component's flag says collapsed — and the component's `setCollapseAll` with its current value does not correct it. Call `setCollapseAll(value)` on `backlinkDom` and `unlinkedDom` directly.
+
 ## Bases query controller
 
 **Observed**: 2026-09-25, Obsidian 1.14.2 (installer 1.14.2)
@@ -162,7 +173,7 @@ Obsidian keeps its own history stack, one per window, behind the patched `window
 
 | Pusher | Pushes onto |
 |---|---|
-| `Menu` — non-native menus only | The window of the document it shows in (`activeDocument` by default) |
+| `Menu` — non-native menus only (phones with Native interface show native menus; see `obsidian-ui-behavior.md`) | The window of the document it shows in (`activeDocument` by default) |
 | `Modal.open()` | `activeWindow` |
 | `PopoverSuggest.open()` | `activeWindow` |
 | The image lightbox | `activeWindow` |
